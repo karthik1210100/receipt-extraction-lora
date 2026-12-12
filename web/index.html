@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Receipt Extraction LoRA: a small tuned model against a prompted large one</title>
+<meta name="description" content="Pick any of 200 real receipts and see what a small tuned model and two prompted Claude models read from it, with the wrong values corrected.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M3 1h10v14l-2-1.500-1.500 1.500L8 13.500 6.500 15 5 13.500 3 15z' fill='%23fdfcf8' stroke='%232d2b36'/><path d='M5 4h6M5 7h6M8 10h3' stroke='%231d3fa8' stroke-width='1.300'/></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Who reads the receipt right?</h1>
+  <p>A small model trained on 662 real receipts, and large models that only got instructions. Pick one of the 200 receipts none of them had seen. Wrong values are struck out, with the right one written in blue.</p>
+</header>
+
+<main>
+  <form class="controls" aria-label="Choose a receipt" onsubmit="return false">
+    <div class="step">
+      <button type="button" id="previous">Previous</button>
+      <output id="place" aria-live="polite"></output>
+      <button type="button" id="next">Next</button>
+    </div>
+    <label>Show <select id="filter"></select></label>
+  </form>
+
+  <h2 id="read">What each model read, marked against the label</h2>
+  <div class="systems" id="systems" role="group" aria-labelledby="read"></div>
+  <div class="counter">
+    <section aria-labelledby="given"><h3 id="given">The text it was given</h3><pre class="paper" id="text" tabindex="0"></pre></section>
+    <section aria-labelledby="made"><h3 id="made">The record it made</h3><div class="paper" id="slip" aria-live="polite"></div></section>
+  </div>
+
+  <!-- results -->
+
+  <section class="charts">
+    <figure>
+      <h2 id="curve-title">How many labelled receipts does it need?</h2>
+      <p>Line items read right by the small model after training on 100, 200, 400 and 662 receipts. F1 counts both missed and made-up items.</p>
+      <div class="chart" id="curve"></div>
+      <details><summary>The numbers</summary><div class="scroll" id="curve-table"></div></details>
+    </figure>
+    <figure>
+      <h2 id="cost-title">When does your own GPU pay off?</h2>
+      <p id="cost-text"></p>
+      <div class="chart" id="cost"></div>
+      <details><summary>The numbers</summary><div class="scroll" id="cost-table"></div></details>
+    </figure>
+  </section>
+</main>
+
+<footer>
+  <p><a href="https://github.com/karthik1210100/receipt-extraction-lora">Code, design and full results on GitHub</a></p>
+  <p>Receipts: <a href="https://huggingface.co/datasets/naver-clova-ix/cord-v2">CORD v2</a> by Clova AI, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Labels reshaped for this project.</p>
+</footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>
