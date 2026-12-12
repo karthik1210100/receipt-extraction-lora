@@ -104,6 +104,8 @@ def train(settings: Settings, out):
         losses.append(loss.item())
         if step % 25 == 0:
             print(f"step {step}  loss {sum(losses[-25:]) / 25:.4f}  {time.time() - start:.0f}s", flush=True)
+    for weight in weights:
+        weight.data = weight.data.to(torch.bfloat16)  # the base model's own precision, and half the file
     model.save_pretrained(out)
     (out / "training.json").write_text(json.dumps({
         "base": BASE, "revision": REVISION, **asdict(settings), "examples": len(rows), "passes": round(settings.steps * settings.batch / len(rows), 1),
