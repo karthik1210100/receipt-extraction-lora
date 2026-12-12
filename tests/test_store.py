@@ -1,3 +1,5 @@
+from collections import Counter
+
 import pytest
 
 from evals import store
@@ -10,9 +12,8 @@ RECEIPTS = store.load_receipts()
 
 def test_the_committed_receipts_are_complete_and_every_label_is_a_valid_record():
     splits = [r["split"] for r in RECEIPTS.values()]
-    assert len(splits) == 1000
-    assert splits.count("heldout") == 200
-    assert splits.count("dev") == 80
+    # The README, the design document and the demo page repeat these sizes.
+    assert Counter(splits) == {"train": 662, "dev": 80, "copy": 58, "heldout": 200}
     assert all(is_record(r["label"]) and parse(dump(r["label"])) == r["label"] for r in RECEIPTS.values())
 
 
