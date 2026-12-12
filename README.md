@@ -1,0 +1,70 @@
+# Receipt Extraction LoRA
+
+When does a small tuned model beat a good prompt? One task, measured both ways on the same 200 real receipts.
+
+A company reads tens of thousands of receipts or invoices a month into its books. A large model does it from
+a prompt. A small model can be trained to do the same on one cheap graphics card. This project trains the
+small one, gives the large ones a fair prompt, and follows a rule written down before the test.
+
+**[Try the demo](https://karthik1210100.github.io/receipt-extraction-lora/)**: pick a receipt and see what each
+model read, with the mistakes corrected in blue.
+
+![The demo: a receipt, and the record one model made from it with wrong values corrected](docs/demo.png)
+
+## How it works
+
+1. **The text of a receipt goes in, one strict record comes out:** items, subtotal, discount, service, tax and
+   total, as whole rupiah. An answer fits the schema or it counts as nothing.
+2. **The small model** is Qwen3.5 0.8B with a LoRA adapter, trained on a 6 GB laptop GPU with 662 receipts labelled by people.
+3. **The large models** are Claude Haiku 5.5 and Claude Sonnet 5.5, with all the rules and four examples. Their prompt
+   was tuned on the same 80 receipts that chose the adapter's settings.
+4. **Code has the last word.** It adds up the lines and the totals, and what does not fit goes to a person.
+
+## Results
+
+<!-- results -->
+<!-- /results -->
+
+## Run it
+
+Scoring the saved answers needs Python 3.12 or later and nothing else. No GPU, no model, no network.
+
+```bash
+pip install pytest
+python -m pytest                  # tests
+python -m evals.report            # recomputes every number above and compares it with this page
+python -m web.build               # builds the demo into dist/
+```
+
+With an NVIDIA GPU of 6 GB:
+
+```bash
+pip install -r requirements.txt
+python -m slotfill.serve          # loads the model and the adapter from this repository
+curl --data-binary $'1 ES TEH  5,000\nTOTAL  5,000' http://127.0.0.1:8321/extract
+```
+
+To repeat the whole experiment: `evals.fetch`, `evals.build`, `evals.train`, `evals.predict`, `evals.claude` and
+`evals.latency`, each with `python -m`. The header of each file shows its options.
+
+## How the code is arranged
+
+| Folder | Job |
+|---|---|
+| `slotfill` | The product: schema, label rules, prompts, the model, the import check, the server |
+| `evals` | The experiment: data, training, both kinds of model run, costs, and the report |
+| `data` | The 1,000 receipts as text, label and split |
+| `adapter` | The trained adapter and its model card |
+| `web` | The demo page |
+
+The [design document](docs/DESIGN.md) has the pass marks, the choices and the known gaps.
+[How the labels were made](docs/LABELS.md) covers the data.
+
+## Sources
+
+[CORD v2](https://huggingface.co/datasets/naver-clova-ix/cord-v2) by Clova AI, CC BY 4.0: the receipts and their
+labels, reshaped here · [Qwen3.5 0.8B](https://huggingface.co/Qwen/Qwen3.5-0.8B), Apache 2.0 ·
+[Claude prices](https://platform.claude.com/docs/en/about-claude/pricing) and
+[RunPod prices](https://www.runpod.io/pricing), read on 12 December 2026
+
+Project brief from [baswe.ai](https://baswe.ai). Built with AI coding tools. MIT licence, except the data (CC BY 4.0).
