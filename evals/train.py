@@ -54,7 +54,7 @@ def batches(examples: list, size: int, steps: int, seed: int):
 
 
 def collate(batch: list, pad: int) -> dict:
-    longest = max(len(ids) for ids, _ in batch)
+    longest = math.ceil(max(len(ids) for ids, _ in batch) / 64) * 64  # few lengths: the GPU code is compiled once for each
     rows = [(ids + [pad] * (longest - len(ids)), [-100] * prompt + ids[prompt:] + [-100] * (longest - len(ids)),
              [1] * len(ids) + [0] * (longest - len(ids))) for ids, prompt in batch]
     return {name: torch.tensor(column, device="cuda") for name, column in zip(("input_ids", "labels", "attention_mask"), zip(*rows))}

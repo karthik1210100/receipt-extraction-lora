@@ -21,7 +21,8 @@ def load_tokenizer():
 
 
 def load_base():
-    # use_kernels=False: plain PyTorch layers, so nothing is compiled or downloaded at load time.
+    # use_kernels=False: never download code from the Hub at load time. The layers are plain PyTorch, or
+    # flash-linear-attention if it is installed.
     return AutoModelForCausalLM.from_pretrained(BASE, revision=REVISION, dtype=torch.bfloat16, device_map={"": 0}, use_kernels=False)
 
 
@@ -44,6 +45,7 @@ class Extractor:
         batch = self.tokenizer(prompts, return_tensors="pt", padding=True, add_special_tokens=False).to(self.model.device)
         output = self.model.generate(
             **batch, max_new_tokens=limit, do_sample=False, pad_token_id=self.tokenizer.pad_token_id,
+            eos_token_id=self.tokenizer.eos_token_id,  # the model's own config names another token, and would run on
             logits_processor=[LogitsProcessor(self.grammar)] if enforce else None,
         )
         seconds = time.perf_counter() - start

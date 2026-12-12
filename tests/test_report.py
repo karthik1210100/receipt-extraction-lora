@@ -1,4 +1,6 @@
-from evals.report import p95, recommend, replace_block
+import pytest
+
+from evals.report import p95, prompt_to_ship, recommend, replace_block
 
 PASS = {"schema": True, "fields": True, "cost": True, "speed": True, "import": True}
 
@@ -18,3 +20,19 @@ def test_p95_is_a_real_measurement_and_not_an_average_of_two():
 def test_only_the_marked_block_is_replaced():
     page = "a\n<!-- results -->\nold\n<!-- /results -->\nb"
     assert replace_block(page, "new") == "a\n<!-- results -->\nnew\n<!-- /results -->\nb"
+
+
+def prompted(valid=1.0, summary=0.98, item_f1=0.95):
+    return {"valid": valid, "summary": summary, "item_f1": item_f1}
+
+
+def test_the_cheapest_prompt_ships_only_if_it_is_valid_and_close_to_the_best():
+    prices = {"large": 9.0, "small": 0.3}
+    assert prompt_to_ship({"large": prompted(), "small": prompted(item_f1=0.935)}, prices) == "small"
+    assert prompt_to_ship({"large": prompted(), "small": prompted(item_f1=0.92)}, prices) == "large"
+    assert prompt_to_ship({"large": prompted(), "small": prompted(valid=0.98)}, prices) == "large"
+
+
+def test_no_prompt_is_named_when_none_meets_the_rule():
+    with pytest.raises(ValueError):
+        prompt_to_ship({"large": prompted(valid=0.9)}, {"large": 9.0})

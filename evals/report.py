@@ -1,4 +1,4 @@
-"""Turn the saved answers into every number in README.md and docs/LABELS.md.
+"""Turn the saved answers into every number in README.md, docs/RESULTS.md, docs/LABELS.md and the model card.
 
     python -m evals.report            exit 1 if a page does not match the saved results
     python -m evals.report --write    update the pages
@@ -25,6 +25,7 @@ SYSTEMS = {
 }
 CLAUDE = ("sonnet", "haiku")
 SHIPPED = "adapter-enforced"
+TUNED = "Qwen3.5 0.8B, tuned, schema enforced"
 CURVE = ("n100", "n200", "n400", SHIPPED)
 VOLUME = 40_000
 START, END = "<!-- results -->", "<!-- /results -->"
@@ -72,6 +73,11 @@ def p95(seconds) -> float:
     """The time that 95% of requests were at or under. Always one of the measured times."""
     ordered = sorted(seconds)
     return ordered[math.ceil(len(ordered) * 0.95) - 1]
+
+
+def p50(seconds) -> float:
+    ordered = sorted(seconds)
+    return ordered[math.ceil(len(ordered) / 2) - 1]
 
 
 @cache
@@ -134,6 +140,22 @@ def gates() -> list[dict]:
 
 def recommend(passed: dict[str, bool]) -> str:
     return "adapter" if all(passed[gate] for gate in ("schema", "fields", "cost", "speed")) else "prompt"
+
+
+def prompt_to_ship(results: dict[str, dict], prices: dict[str, float]) -> str:
+    """The cheapest prompted model that is valid 99% of the time and within 2 points of the best prompted one."""
+    best = {metric: max(r[metric] for r in results.values()) for metric in ("summary", "item_f1")}
+    good = [s for s, r in results.items() if r["valid"] >= 0.99 and all(best[m] - r[m] <= 0.02 for m in best)]
+    if not good:
+        raise ValueError("no prompted model meets the rule in docs/DESIGN.md")
+    return min(good, key=prices.get)
+
+
+def verdict() -> str:
+    if recommend({g["id"]: g["pass"] for g in gates()}) == "adapter":
+        return "Ship the tuned model"
+    chosen = prompt_to_ship({s: result(s) for s in CLAUDE}, {s: price(s) for s in CLAUDE})
+    return f"Ship the prompt, with {SYSTEMS[chosen].removesuffix(', prompted')}"
 
 
 def percent(value: float) -> str:
@@ -216,16 +238,13 @@ def web_table() -> str:
         return f'<tr><th scope="{scope}">{first}</th>{"".join(f"<{tag}>{cell}</{tag}>" for cell in rest)}</tr>'
 
     return f"""<section class="results">
-    <h2>{VERDICT[recommend({g["id"]: g["pass"] for g in gates()})]}</h2>
+    <h2>{verdict()}</h2>
     <p>200 held-out receipts. "Whole receipt" means every item and every amount matches the label.</p>
     <div class="sheet scroll"><table>
       <thead>{row(MAIN_HEAD, "th")}</thead>
       <tbody>{"".join(row(cells, "td") for cells in main_rows())}</tbody>
     </table></div>
   </section>"""
-
-
-VERDICT = {"adapter": "Ship the tuned model.", "prompt": "Ship the prompt."}
 
 
 def field_table() -> str:
@@ -243,56 +262,124 @@ def copies() -> str:
     return table(["Line items (F1)", f"On the {count} with a copy", f"On the other {len(scores(SHIPPED)) - count}", "On all 200"], rows)
 
 
+def photos() -> str:
+    """The same receipts, read from the photo by a real OCR program."""
+    rows = []
+    for system, name in (("haiku", SYSTEMS["haiku"]), (SHIPPED, TUNED)):
+        clean, read = result(system), result(f"{system}-ocr")
+        rows.append([name, *(f"{percent(clean[m])} → {percent(read[m])}" for m in ("summary", "item_f1", "exact"))])
+    return table(["Clean text → OCR text", *MAIN_HEAD[2:]], rows)
+
+
+def training() -> dict:
+    return read_json(ROOT / "adapter/training.json")
+
+
+def cost_table() -> str:
+    batch = batch_seconds()
+    rows = [(SYSTEMS[s], price(s), f"{p50(seconds(s)):.1f} s", f"{p95(seconds(s)):.1f} s") for s in CLAUDE]
+    rows += [("Tuned model, own GPU always on", price(SHIPPED), f"{p50(seconds(SHIPPED)):.1f} s", f"{p95(seconds(SHIPPED)):.1f} s"),
+             ("Tuned model, GPU rented only for a nightly batch", cost.busy_only(batch), "next morning", "next morning")]
+    return table(["", "Per 1,000", f"{VOLUME:,} a month", "p50", "p95"],
+                 [[name, dollars(each), dollars(each * VOLUME / 1000), *times] for name, each, *times in rows])
+
+
 def readme() -> str:
-    passed = {g["id"]: g["pass"] for g in gates()}
     gap = {metric: difference(SHIPPED, "haiku", metric) for metric in ("summary", "item_f1", "exact")}
     between = lambda d: f"{points(d[0])} (95% interval {100 * d[1]:+.1f} to {100 * d[2]:+.1f})"
-    safe = {s: accepted_by_import(s) for s in (*CLAUDE, SHIPPED)}
-    batch = batch_seconds()
-    cost_rows = [[SYSTEMS[s], dollars(price(s)), dollars(price(s) * VOLUME / 1000), f"{p95(seconds(s)):.1f} s"] for s in CLAUDE]
-    cost_rows += [["Tuned model, own GPU always on", dollars(price(SHIPPED)), dollars(price(SHIPPED) * VOLUME / 1000), f"{p95(seconds(SHIPPED)):.1f} s"],
-                  ["Tuned model, GPU rented only for a nightly batch", dollars(cost.busy_only(batch)), dollars(cost.busy_only(batch) * VOLUME / 1000), "next morning"]]
-    spent = sum(row["cost_usd"] for s in CLAUDE for row in answers(s).values())
-    curve_rows = [[p["examples"], percent(p["summary"]), percent(p["item_f1"]), percent(p["exact"])] for p in curve()["points"]]
     return f"""**200 held-out receipts, each system run once.**
 
 {table(MAIN_HEAD, main_rows())}
 
-"Line items" counts an item as right only when the name, quantity, unit price, discount and line price all match.
-"Whole receipt" needs every item and every summary amount. Against Haiku, the tuned model is {between(gap["summary"])}
-on summary fields, {between(gap["item_f1"])} on line items and {between(gap["exact"])} on whole receipts.
+A line item is right only when its name, quantity, unit price, discount and line price all match the label.
+"Whole receipt" needs every item and every amount.
+
+Against Haiku, the tuned model is {between(gap["summary"])} on summary fields,
+{between(gap["item_f1"])} on line items and {between(gap["exact"])} on whole receipts.
 
 **The ship gates, set before the run.**
 
 {table(["Gate", "Pass mark", "Measured", "Result"], [[g["name"], g["mark"], g["measured"], "pass" if g["pass"] else "**fail**"] for g in gates()], left=4)}
 
-**Recommendation: {VERDICT[recommend(passed)].lower()}** The rule was fixed in advance: the adapter ships only if the first four gates all pass.
+**{verdict()}.** The rule was fixed in advance: the adapter ships only if the first four gates all pass.
 
-**Cost and speed.**
+**Cost and time for one receipt.**
 
-{table(["", "Per 1,000", f"{VOLUME:,} a month", "p95 for one receipt"], cost_rows)}
+{cost_table()}
 
-The always-on GPU beats Sonnet above {cost.break_even(price("sonnet")):,.0f} receipts a month and Haiku above {cost.break_even(price("haiku")):,.0f}.
-In batches one GPU gets through about {cost.capacity(batch):,.0f} a month. The {2 * len(answers("haiku"))} Claude calls behind this table cost ${spent:.2f}.
+The always-on GPU becomes cheaper than Sonnet above {cost.break_even(price("sonnet")):,.0f} receipts a month, and cheaper than Haiku above {cost.break_even(price("haiku")):,.0f}.
 
-**How many labels does it take?** Same settings and the same number of training steps each time.
+[All results](docs/RESULTS.md): how many labels it takes, what copied receipts would have done, text from a
+real OCR program, and how good the import check is."""
 
-{table(["Training receipts", *MAIN_HEAD[2:]], curve_rows)}
 
-**What copies would have done.** {sum(r["had_copy"] for r in receipts().values())} of the 200 held-out receipts also sit in CORD's training split, word for word or nearly.
+def details() -> str:
+    safe = {s: accepted_by_import(s) for s in (*CLAUDE, SHIPPED)}
+    spent = sum(row["cost_usd"] for s in CLAUDE for row in answers(s).values())
+    intervals = [[SYSTEMS.get(s) if s != SHIPPED else TUNED, *("{} ({} to {})".format(percent(result(s)[m]), *map(percent, interval(s, m))) for m in ("summary", "item_f1", "exact"))]
+                 for s in (*CLAUDE, SHIPPED)]
+    run = training()
+    return f"""## With 95% intervals
+
+{table(MAIN_HEAD[:1] + MAIN_HEAD[2:], intervals)}
+
+## Field by field
+
+{field_table()}
+
+## How many labels does it take?
+
+The same settings and the same {run["steps"]} training steps each time, so a smaller set is seen more often.
+All with the schema enforced.
+
+{table(["Training receipts", *MAIN_HEAD[2:]], [[p["examples"], *(percent(p[m]) for m in ("summary", "item_f1", "exact"))] for p in curve()["points"]])}
+
+## What copied receipts would have done
+
+{sum(r["had_copy"] for r in receipts().values())} of the 200 held-out receipts also sit in CORD's training split, word for word or nearly. They were
+taken out of training. A second adapter was trained with them left in.
 
 {copies()}
 
-**The import check.** Code adds up the lines and totals, and sends what does not fit to a person.
+## Text from a real OCR program
 
-{table(["", "Accepted", "Wrong total among them", "Sent to a person", "Of those, really wrong"], [[SYSTEMS[s] if s != SHIPPED else "Qwen3.5 0.8B, tuned, schema enforced", safe[s]["accepted"], safe[s]["wrong_total"], safe[s]["sent_to_person"], safe[s]["sent_and_not_exact"]] for s in safe])}"""
+CORD's text was corrected by people. Here the same 200 photos were read by RapidOCR, with nothing corrected.
+
+{photos()}
+
+## The import check
+
+Code adds up the lines and the totals. What does not fit goes to a person.
+
+{table(["", "Accepted", "Wrong total among them", "Anything wrong among them", "Sent to a person", "Of those, really wrong"], [[SYSTEMS[s] if s != SHIPPED else TUNED, *(safe[s][k] for k in ("accepted", "wrong_total", "not_exact", "sent_to_person", "sent_and_not_exact"))] for s in safe])}
+
+## What it took
+
+| | |
+|---|---:|
+| Training time on the laptop GPU | {run["minutes"]:.0f} minutes |
+| GPU memory at the peak of training | {run["peak_gpu_gb"]:.1f} GB |
+| Trained weights | {run["trained_parameters"]:,} |
+| Receipts one GPU can read in a month, in batches of {latency()["batches"]["size"]} | {cost.capacity(batch_seconds()):,.0f} |
+| What the {2 * len(answers("haiku"))} Claude calls for the main table cost | {dollars(spent)} |"""
+
+
+def model_card() -> str:
+    run = training()
+    return f"""| | |
+|---|---|
+| Base model | [{run["base"]}](https://huggingface.co/{run["base"]}) at revision `{run["revision"][:12]}` |
+| Training data | {run["examples"]} labelled receipts from CORD v2 |
+| LoRA | rank {run["rank"]}, alpha {run["alpha"]}, on every linear layer, {run["trained_parameters"]:,} weights |
+| Training | {run["steps"]} steps of {run["batch"]} receipts ({run["passes"]} passes), learning rate {run["learning_rate"]}, seed {run["seed"]} |
+| Held-out result | {percent(result(SHIPPED)["summary"])} of summary fields, {percent(result(SHIPPED)["item_f1"])} F1 on line items, {percent(result(SHIPPED)["exact"])} of whole receipts |"""
 
 
 NOISE_NOTE = """A wrong label costs every system the same. It may cost a prompted model slightly more than a tuned one, because
 the tuned model can learn a habit of the labellers that no rule states. Held-out labels were not changed,
 not even the ones that are clearly wrong."""
 
-PAGES = {"README.md": readme, "docs/LABELS.md": lambda: f"{label_noise()}\n\n{NOISE_NOTE}\n\n## Splits\n\n{splits()}"}
+PAGES = {"README.md": readme, "docs/RESULTS.md": details, "adapter/README.md": model_card, "docs/LABELS.md": lambda: f"{label_noise()}\n\n{NOISE_NOTE}\n\n## Splits\n\n{splits()}"}
 
 
 def main():
