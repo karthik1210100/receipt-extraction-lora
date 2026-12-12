@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
-from evals.store import Store, load_receipts
+from evals.store import Store, inputs, load_receipts
 from slotfill.prompt import full
 from slotfill.schema import SCHEMA, dump
 
@@ -45,18 +45,17 @@ def main():
     args = argparse.ArgumentParser()
     args.add_argument("model", choices=("haiku", "sonnet"))
     args.add_argument("split", choices=("dev", "heldout"))
-    args.add_argument("--limit", type=int)
+    args.add_argument("--ocr", action="store_true", help="read the photos' own OCR text (evals/photos.py)")
     args = args.parse_args()
-    receipts = load_receipts()
-    system = full(receipts)
-    store = Store(args.model, args.split)
-    todo = [r for r in receipts.values() if r["split"] == args.split and r["id"] not in store.done][:args.limit]
+    system = full(load_receipts())
+    store = Store(args.model + "-ocr" * args.ocr, args.split)
+    todo = [r for r in inputs(args.split, args.ocr) if r["id"] not in store.done]
     with ThreadPoolExecutor(4) as pool:
         # The first call goes alone, so the others find the fixed prompt in the cache.
         for group in (todo[:1], todo[1:]):
             for row, answer in zip(group, pool.map(lambda r: ask(args.model, system, r["text"]), group)):
                 store.add(row["id"], answer)
-    print(f"{args.model} {args.split}: {len(store.done)} saved, ${sum(a['cost_usd'] for a in store.done.values()):.3f}")
+    print(f"{store.path.stem} {args.split}: {len(store.done)} saved, ${sum(a['cost_usd'] for a in store.done.values()):.3f}")
 
 
 if __name__ == "__main__":

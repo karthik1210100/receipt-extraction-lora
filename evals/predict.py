@@ -7,7 +7,7 @@
 import argparse
 from pathlib import Path
 
-from evals.store import Store, load_receipts
+from evals.store import Store, inputs, load_receipts
 from slotfill.model import Extractor
 from slotfill.prompt import full
 
@@ -20,13 +20,12 @@ def main():
     args.add_argument("--full-prompt", action="store_true")
     args.add_argument("--enforce", action="store_true")
     args.add_argument("--batch", type=int, default=8)
-    args.add_argument("--limit", type=int)
+    args.add_argument("--ocr", action="store_true", help="read the photos' own OCR text (evals/photos.py)")
     args = args.parse_args()
-    receipts = load_receipts()
     store = Store(args.name, args.split)
-    todo = [r for r in receipts.values() if r["split"] == args.split and r["id"] not in store.done][:args.limit]
+    todo = [r for r in inputs(args.split, args.ocr) if r["id"] not in store.done]
     todo.sort(key=lambda r: len(r["text"]))  # similar lengths share a batch, so little time goes on padding
-    extractor = Extractor(args.adapter, full(receipts) if args.full_prompt else None)
+    extractor = Extractor(args.adapter, full(load_receipts()) if args.full_prompt else None)
     for start in range(0, len(todo), args.batch):
         batch = todo[start:start + args.batch]
         for row, answer in zip(batch, extractor.answer([r["text"] for r in batch], args.enforce)):

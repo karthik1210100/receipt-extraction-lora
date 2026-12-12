@@ -19,6 +19,15 @@ def load_receipts() -> dict[str, dict]:
     return {row["id"]: row for row in read_lines(ROOT / "data/receipts.jsonl")}
 
 
+def inputs(split: str, ocr: bool = False) -> list[dict]:
+    """The receipts of one split. With `ocr`, the text comes from evals/photos.py and not from CORD."""
+    rows = [r for r in load_receipts().values() if r["split"] == split]
+    if not ocr:
+        return rows
+    read = {row["id"]: row["text"] for row in read_lines(ROOT / "data/raw/ocr.jsonl")}
+    return [{**r, "text": read[r["id"]]} for r in rows]
+
+
 class Store:
     """Answers saved so far. Each one is written as soon as it exists, so a stopped run can go on."""
 

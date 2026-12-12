@@ -111,5 +111,9 @@ adds up the lines and the totals. A record that does not add up is marked for a 
   systems.
 - **Import check:** how often the sums catch a wrong record, and how often a wrong total slips through.
 
+**The photos, as a second check.** CORD's text was corrected by people, so every score above is for clean text.
+`evals/photos.py` reads the same 200 held-out photos with a real OCR program (RapidOCR), and the tuned model
+and Haiku run again on that text. No gate depends on it. It shows how much each one loses.
+
 Word order in names is ignored because CORD scrambles it in some labels. That was decided on development
 receipts, before the held-out run.
