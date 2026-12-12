@@ -41,6 +41,12 @@ def test_item_names_ignore_case_and_spacing_only():
     assert score(LABEL, other)["items"]["right"] == 1
 
 
+def test_item_names_ignore_word_order_because_the_labels_sometimes_scramble_it():
+    label = record([item("SPECTRA BREAST DISPOSABLE PADS")])
+    assert score(label, record([item("SPECTRA DISPOSABLE BREAST PADS")]))["items"]["right"] == 1
+    assert score(label, record([item("SPECTRA BREAST PADS")]))["items"]["right"] == 0
+
+
 def test_an_item_with_one_wrong_number_is_wrong():
     wrong = record([item("ES TEH", quantity=2), LABEL["items"][1]])
     assert score(LABEL, wrong)["items"]["right"] == 1

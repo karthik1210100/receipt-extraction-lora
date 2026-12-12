@@ -8,7 +8,8 @@ ROUNDING = 100  # rupiah, under one US cent: tills round the total to the neares
 
 
 def _key(item: dict) -> tuple:
-    name = None if item["name"] is None else " ".join(item["name"].split()).casefold()
+    # CORD puts the words of some names in the wrong order, so any order counts as the same name.
+    name = None if item["name"] is None else " ".join(sorted(item["name"].casefold().split()))
     return (name, *(item[field] for field in ITEM[1:]))
 
 

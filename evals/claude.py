@@ -34,6 +34,7 @@ def ask(model: str, system: str, text: str) -> dict:
         "output": dump(record) if record else None,
         "model": next(iter(reply["modelUsage"])),
         "usage": {key: reply["usage"][key] for key in USAGE},
+        "thinking_tokens": reply["usage"].get("output_tokens_details", {}).get("thinking_tokens", 0),
         "turns": reply["num_turns"],
         "seconds": reply["duration_api_ms"] / 1000,
         "cost_usd": reply["total_cost_usd"],
@@ -51,8 +52,10 @@ def main():
     store = Store(args.model, args.split)
     todo = [r for r in receipts.values() if r["split"] == args.split and r["id"] not in store.done][:args.limit]
     with ThreadPoolExecutor(4) as pool:
-        for row, answer in zip(todo, pool.map(lambda r: ask(args.model, system, r["text"]), todo)):
-            store.add(row["id"], answer)
+        # The first call goes alone, so the others find the fixed prompt in the cache.
+        for group in (todo[:1], todo[1:]):
+            for row, answer in zip(group, pool.map(lambda r: ask(args.model, system, r["text"]), group)):
+                store.add(row["id"], answer)
     print(f"{args.model} {args.split}: {len(store.done)} saved, ${sum(a['cost_usd'] for a in store.done.values()):.3f}")
 
 
