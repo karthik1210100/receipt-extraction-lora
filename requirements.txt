@@ -1,0 +1,8 @@
+# Training, serving and running the small model. Python 3.14, an NVIDIA GPU with 6 GB.
+huggingface_hub==2.7.0
+peft==0.22.0
+pyarrow==26.0.1
+pytest==9.2.0
+torch==2.15.0
+transformers==5.27.1
+xgrammar==0.2.9

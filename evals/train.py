@@ -108,7 +108,7 @@ def train(settings: Settings, out):
     (out / "training.json").write_text(json.dumps({
         "base": BASE, "revision": REVISION, **asdict(settings), "examples": len(rows), "passes": round(settings.steps * settings.batch / len(rows), 1),
         "trained_parameters": sum(p.numel() for p in weights), "minutes": round((time.time() - start) / 60, 1),
-        "peak_gpu_gb": round(torch.cuda.max_memory_allocated() / 2**30, 2), "last_loss": round(sum(losses[-25:]) / 25, 4),
+        "peak_gpu_gb": round(torch.cuda.max_memory_allocated() / 2**30, 2), "last_loss": round(sum(losses[-25:]) / len(losses[-25:]), 4),
     }, indent=1) + "\n")
 
 
