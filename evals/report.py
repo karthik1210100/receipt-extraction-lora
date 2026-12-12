@@ -161,19 +161,34 @@ def replace_block(page: str, block: str) -> str:
 
 def label_noise() -> str:
     pool = [r for r in receipts().values() if r["split"] != "heldout"]
-    found = Counter(problem.split(": ")[-1] for r in pool for problem in {p.split(": ")[-1] for p in import_problems(r["label"])})
-    clean = sum(not import_problems(r["label"]) for r in pool)
-    items = [item for r in pool for item in r["label"]["items"]]
-    scrambled = sum(item["name"] is not None and item["name"] not in " ".join(r["text"].split()) for r in pool for item in r["label"]["items"])
-    rows = [[problem[0].upper() + problem[1:], count] for problem, count in found.most_common()]
-    return f"""Counted on the {len(pool)} pool receipts, with the same import check that the server uses. {clean} pass it ({percent(clean / len(pool))}).
+    labels = [r["label"] for r in pool]
+    found = Counter(problem for label in labels for problem in {p.split(": ")[-1] for p in import_problems(label)})
+    clean = sum(not import_problems(label) for label in labels)
+    items = [(item, " ".join(r["text"].split())) for r in pool for item in r["label"]["items"]]
+    discounted = sum(any(item["discount"] for item in label["items"]) for label in labels)
+    return f"""{clean} of the {len(pool)} pool labels ({percent(clean / len(pool))}) pass the import check that the server uses. The others:
 
-{table(["What is wrong with the label", "Receipts"], rows)}
+{table(["What is wrong with the label", "Receipts"], [[problem[0].upper() + problem[1:], count] for problem, count in found.most_common()])}
 
-Of {len(items):,} items, {sum(item["name"] is None for item in items)} have no name in the label, and {scrambled} have a name that does not appear
-in that order in the text. Some of those run over two lines. In others CORD has put the words in the
-wrong order, so the scores here ignore word order in names. Most receipts with no total are ones
-where only the payment was labelled."""
+Most receipts without a total are ones where only the payment was labelled. Of {len(items):,} items,
+{sum(item["name"] is None for item, _ in items)} have no name in the label, and {sum(item["name"] is not None and item["name"] not in text for item, text in items)} have a name whose words are not in that order in the text.
+Some of those names run over two lines. In others CORD put the words in the wrong order, so the scores
+ignore word order in names. {discounted} receipts ({percent(discounted / len(pool))}) have a discount on a single item."""
+
+
+def splits() -> str:
+    count = Counter(r["split"] for r in receipts().values())
+    pool_texts = {r["text"] for r in receipts().values() if r["split"] != "heldout"}
+    heldout = [r for r in receipts().values() if r["split"] == "heldout"]
+    return f"""| Split | Receipts | Used for |
+|---|---:|---|
+| Training | {count["train"]} | Training the adapter, and the four examples in the prompt |
+| Development | {count["dev"]} | Every choice: settings, prompt wording, which small model. Drawn at random from pool receipts that have no near-copy in the pool |
+| Removed | {count["copy"]} | Nothing, except to measure what they would have done |
+| Held out | {count["heldout"]} | CORD's own validation and test splits. Run once, at the end |
+
+**The copies.** CORD contains some receipts more than once. {sum(r["had_copy"] for r in heldout)} of the {len(heldout)} held-out receipts have a near-copy in
+the pool, and for {sum(r["text"] in pool_texts for r in heldout)} of them the text is the same to the letter. Training on those would test memory."""
 
 
 def curve() -> dict:
@@ -273,7 +288,11 @@ In batches one GPU gets through about {cost.capacity(batch):,.0f} a month. The {
 {table(["", "Accepted", "Wrong total among them", "Sent to a person", "Of those, really wrong"], [[SYSTEMS[s] if s != SHIPPED else "Qwen3.5 0.8B, tuned, schema enforced", safe[s]["accepted"], safe[s]["wrong_total"], safe[s]["sent_to_person"], safe[s]["sent_and_not_exact"]] for s in safe])}"""
 
 
-PAGES = {"README.md": readme, "docs/LABELS.md": label_noise}
+NOISE_NOTE = """A wrong label costs every system the same. It may cost a prompted model slightly more than a tuned one, because
+the tuned model can learn a habit of the labellers that no rule states. Held-out labels were not changed,
+not even the ones that are clearly wrong."""
+
+PAGES = {"README.md": readme, "docs/LABELS.md": lambda: f"{label_noise()}\n\n{NOISE_NOTE}\n\n## Splits\n\n{splits()}"}
 
 
 def main():

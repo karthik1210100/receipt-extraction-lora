@@ -43,16 +43,28 @@ never see a model's answer, and they never repair a label.
 
 Item codes, cash, change, card payments, rounding lines and item counts are not in the record.
 
-**One change to the planned schema.** The first plan had no discount on an item. In the pool, 4% of receipts
-have one, and without it their lines cannot add up to the subtotal. So `discount` became the fifth field of
+**One change to the planned schema.** The first plan had no discount on an item. Some receipts have one, and
+without it their lines cannot add up to the subtotal. So `discount` became the fifth field of
 an item. Quantity is a number and not a whole number, because some shops sell by weight.
 
 ## Noise that is still in the labels
 
 <!-- results -->
-<!-- /results -->
+747 of the 800 pool labels (93.4%) pass the import check that the server uses. The others:
 
-A wrong label costs every system the same. It costs a prompted model slightly more than a tuned one, because
+| What is wrong with the label | Receipts |
+| --- | ---: |
+| No total | 21 |
+| The lines do not add up to the subtotal | 19 |
+| The subtotal, discount, service and tax do not add up to the total | 19 |
+| Quantity times unit price is not the line price | 2 |
+
+Most receipts without a total are ones where only the payment was labelled. Of 2,132 items,
+8 have no name in the label, and 84 have a name whose words are not in that order in the text.
+Some of those names run over two lines. In others CORD put the words in the wrong order, so the scores
+ignore word order in names. 31 receipts (3.9%) have a discount on a single item.
+
+A wrong label costs every system the same. It may cost a prompted model slightly more than a tuned one, because
 the tuned model can learn a habit of the labellers that no rule states. Held-out labels were not changed,
 not even the ones that are clearly wrong.
 
@@ -65,8 +77,10 @@ not even the ones that are clearly wrong.
 | Removed | 58 | Nothing, except to measure what they would have done |
 | Held out | 200 | CORD's own validation and test splits. Run once, at the end |
 
-**The copies.** CORD contains the same receipt more than once. 45 of the 200 held-out receipts have a
-near-copy in the 800, and 20 of those are the same text to the letter. Training on them would
-test memory. "Near-copy" means the two texts share at least 70% of their four-letter runs. At that level the
-pairs I read in the pool were the same receipt, or the same order on another day. The 58 pool receipts on the
-other side of those pairs were removed before any training.
+**The copies.** CORD contains some receipts more than once. 45 of the 200 held-out receipts have a near-copy in
+the pool, and for 20 of them the text is the same to the letter. Training on those would test memory.
+<!-- /results -->
+
+"Near-copy" means the two texts share at least 70% of their four-letter runs. Pairs sampled from the pool at
+that level were the same receipt, or the same order on another day. The pool receipts on the other side of
+those pairs were removed before any training.
