@@ -36,5 +36,6 @@ The adapter has never seen any other.
 
 ## Data and licence
 
-Trained on CORD v2 (CC BY 4.0, Clova AI) as reshaped in this repository. [How the labels were
-made](../docs/LABELS.md) lists their known errors. The base model and this adapter are under Apache 2.0.
+Trained on CORD v2 by Clova AI as reshaped in this repository. That data stays under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). [How the labels were made](../docs/LABELS.md) lists
+their known errors. The base model and this adapter are under Apache 2.0. The code in this repository is MIT.
