@@ -121,13 +121,13 @@ adds up the lines and the totals. A record that does not add up is marked for a 
 
 **vLLM was tried first.** vLLM 0.35 loads the base model and the adapter on the 6 GB card, using about 4.2 GB of
 it. Its answers were the same as the ones from transformers on the 3 receipts compared. In a pilot on 30
-development receipts sent one at a time, with CUDA graphs off, it averaged 4.7 seconds a receipt. Plain transformers averaged 3.2 on the first 8 of the
-same receipts. Sent 8 at a time, vLLM did the 30 in 37 seconds.
+development receipts sent one at a time, with CUDA graphs off, it averaged 4.7 seconds a receipt. Plain
+transformers averaged 3.2 on the first 8 of the same receipts. Sent 8 at a time, vLLM did the 30 in 37 seconds.
 
 With CUDA graphs on, the same 30 averaged 1.8 seconds a receipt, and 8 at a time took 15 seconds, with the
 same 30 answers as one at a time. That makes vLLM the server to time and to ship: `slotfill/serve.py --vllm`
-keeps the import check in front of it. The held-out answers come from transformers, because vLLM needs a
-different version of torch. `evals/latency.py` counts how many of vLLM's records match them.
+keeps the import check in front of it. The held-out answers were made with transformers before vLLM was tried,
+so `evals/latency.py` counts how many of vLLM's records match them.
 
 ## Evaluation
 
