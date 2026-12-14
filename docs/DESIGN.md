@@ -89,8 +89,10 @@ Fitting it on a 6 GB card took three fixes, each found by running out of memory:
 - Plain PyTorch runs the model's linear-attention layers slowly and with more memory. `flash-linear-attention`
   halves both. It is optional, and it needs a C compiler and Python's headers.
 
-Settings were fixed before any development score: rank 16, alpha 32, learning rate 2e-4, batches of 8, 200
-steps. The step count came from the training loss of a first run, which flattened after about 100 steps.
+The settings were picked before any development score: rank 16, alpha 32, learning rate 2e-4, batches of 8,
+200 steps. The step count came from the training loss of a first run, which flattened after about 100 steps.
+One alternative was tried on the development receipts, a learning rate of 5e-4. It was better on summary
+fields and worse on line items, both by less than 80 receipts can tell apart, so the first settings stayed.
 Every adapter, from 100 receipts to all 662, gets the same 200 steps.
 
 One bug made the first speed test useless: the model's config names `<|endoftext|>` as the end of an answer, but the chat
@@ -102,9 +104,10 @@ Claude Haiku 5.5 and Claude Sonnet 5.5 get all the rules, the schema, and four w
 training receipts. The schema is also enforced by the Claude CLI. The same prompt goes to the small model
 without its adapter.
 
-The prompt was tuned on the 80 development receipts like the adapter's settings were. The first draft got
-81% of line items right with Haiku. Reading its mistakes led to one rewrite, which got 94%. Most of what was left
-were receipts where the label is odd or wrong, so tuning stopped there.
+The prompt was tuned on the 80 development receipts, like the adapter's settings. Reading Haiku's mistakes on
+the first draft led to one rewrite, which gained about 12 points on line items. Most of what was left were
+receipts where the label is odd or wrong, so tuning stopped there. Both drafts are scored in
+[all results](RESULTS.md#the-development-receipts).
 
 ### Validity two ways
 

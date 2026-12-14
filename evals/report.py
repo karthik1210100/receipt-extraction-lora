@@ -11,6 +11,7 @@ from collections import Counter
 from functools import cache
 
 from evals import cost
+from evals.show import scored
 from evals.store import RESULTS, ROOT, load_receipts, read_json, read_lines
 from slotfill.metrics import bootstrap, import_problems, rates, score
 from slotfill.schema import SUMMARY, parse
@@ -313,9 +314,30 @@ The always-on GPU becomes cheaper than Sonnet above {cost.break_even(price("sonn
 real OCR program, and how good the import check is."""
 
 
+DEV = {
+    "haiku-first-prompt": "Claude Haiku 5.5, first prompt",
+    "haiku": "Claude Haiku 5.5, final prompt",
+    "sonnet": "Claude Sonnet 5.5, final prompt",
+    "all": "Qwen3.5 0.8B tuned, learning rate 2e-4 (kept)",
+    "lr5e-4": "Qwen3.5 0.8B tuned, learning rate 5e-4",
+}
+
+
+def development() -> str:
+    rows = []
+    for system, name in DEV.items():
+        r = rates(list(scored("dev", system, receipts()).values()))
+        rows.append([name, r["documents"], percent(r["valid"]), percent(r["summary"]), percent(r["item_f1"]), percent(r["exact"])])
+    return table(["System", "Receipts", *MAIN_HEAD[1:]], rows)
+
+
+def spent() -> float:
+    """Dollars for every Claude call whose answer is saved in this repository."""
+    return sum(row.get("cost_usd", 0) for path in RESULTS.glob("*/*.jsonl") for row in read_lines(path))
+
+
 def details() -> str:
     safe = {s: accepted_by_import(s) for s in (*CLAUDE, SHIPPED)}
-    spent = sum(row["cost_usd"] for s in CLAUDE for row in answers(s).values())
     intervals = [[SYSTEMS.get(s) if s != SHIPPED else TUNED, *("{} ({} to {})".format(percent(result(s)[m]), *map(percent, interval(s, m))) for m in ("summary", "item_f1", "exact"))]
                  for s in (*CLAUDE, SHIPPED)]
     run = training()
@@ -361,7 +383,14 @@ Code adds up the lines and the totals. What does not fit goes to a person.
 | GPU memory at the peak of training | {run["peak_gpu_gb"]:.1f} GB |
 | Trained weights | {run["trained_parameters"]:,} |
 | Receipts one GPU can read in a month, in batches of {latency()["batches"]["size"]} | {cost.capacity(batch_seconds()):,.0f} |
-| What the {2 * len(answers("haiku"))} Claude calls for the main table cost | {dollars(spent)} |"""
+| Every saved Claude call, development and held out | {dollars(spent())} |
+
+## The development receipts
+
+Every choice was made on these 80 receipts: the prompt's wording, the adapter's learning rate, and how names
+are compared. The small models here have the schema enforced.
+
+{development()}"""
 
 
 def model_card() -> str:
