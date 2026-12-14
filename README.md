@@ -22,6 +22,14 @@ model read, with the mistakes corrected in blue.
 
 ## Results
 
+The tuned model kept to the schema on every receipt, with or without help, and read the totals as well as
+either Claude model. On line items it tied with Haiku, and Sonnet beat both of them clearly. At 40,000 receipts a
+month one always-on GPU costs about as much as Sonnet and far more than Haiku. So the rule written before the
+test says: ship the prompt, and use Sonnet.
+
+The small model is fast enough. Served by vLLM on a laptop GPU, it answered quicker than either Claude model.
+Rented only for a nightly batch, the same GPU would cost a fraction of Haiku. That is the case where tuning pays.
+
 <!-- results -->
 <!-- /results -->
 
