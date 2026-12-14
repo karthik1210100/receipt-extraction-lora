@@ -1,4 +1,5 @@
 """What 1,000 documents cost, from published prices. All figures are US dollars, read on 2026-12-12."""
+from collections import Counter
 
 # Input, input read from the cache, and output, per million tokens.
 # https://platform.claude.com/docs/en/about-claude/pricing
@@ -10,19 +11,28 @@ GPU_HOURLY = 0.27
 HOURS_IN_MONTH = 730
 
 
-def claude(answers: list[dict], cached: bool = True) -> float:
+def claude(answers: list[dict], cached: bool = True, thinking: bool = True) -> float:
     """Per 1,000 documents.
 
     The rules and examples are the same in every request, so a running service reads them from the cache.
-    The largest cached part seen in the run is that fixed prompt. The one-time cache write is left out.
+    The cache read that most calls in the run made is that fixed prompt. The one-time cache write is left out.
+    `thinking=False` prices the output without the model's thinking tokens.
     """
     full, read, output = CLAUDE[answers[0]["model"]]
-    fixed = max(a["usage"]["cache_read_input_tokens"] for a in answers) if cached else 0
+    reads = Counter(a["usage"]["cache_read_input_tokens"] for a in answers)
+    fixed = reads.most_common(1)[0][0] if cached else 0
     total = 0
-    for usage in (a["usage"] for a in answers):
+    for answer in answers:
+        usage = answer["usage"]
         tokens = usage["input_tokens"] + usage["cache_creation_input_tokens"] + usage["cache_read_input_tokens"]
-        total += fixed * read + (tokens - fixed) * full + usage["output_tokens"] * output
+        written = usage["output_tokens"] - (0 if thinking else answer.get("thinking_tokens", 0))
+        total += fixed * read + (tokens - fixed) * full + written * output
     return 1000 * total / 1e6 / len(answers)
+
+
+def billed(answers: list[dict]) -> float:
+    """Per 1,000 documents, as the Claude CLI itself reported paying for them."""
+    return 1000 * sum(a["cost_usd"] for a in answers) / len(answers)
 
 
 def always_on(documents_a_month: float) -> float:
