@@ -102,8 +102,8 @@ real OCR program, and how good the import check is.
 - **The small model reads extra lines as items.** A modifier like "- Sedang" (medium), a count like "2 QT", or a
   tax base like "DPP" becomes an item with a price. Its records then fail to add up, so it sends more receipts
   to a person than Claude does. Most of those really are wrong, which is the check doing its job.
-- **Real OCR text.** Every system loses most of what it gained from clean text. A quantity the OCR misses is a
-  quantity no model can read.
+- **Real OCR text.** Haiku and the tuned model both lose a large part of their line-item accuracy on it. A
+  quantity the OCR misses is a quantity no model can read.
 - **Long names that run over two lines.** Every system sometimes joins the second line to the wrong item, or
   keeps a product code that the labellers left out.
 - **Receipts that do not add up.** Some labels fail the import check themselves, so a correct reading of a
