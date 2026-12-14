@@ -286,8 +286,8 @@ def cost_table() -> str:
 
 
 def readme() -> str:
-    gap = {metric: difference(SHIPPED, "haiku", metric) for metric in ("summary", "item_f1", "exact")}
-    between = lambda d: f"{points(d[0])} (95% interval {100 * d[1]:+.1f} to {100 * d[2]:+.1f})"
+    between = lambda d: f"{points(d[0])} ({100 * d[1]:+.1f} to {100 * d[2]:+.1f})"
+    gaps = [[SYSTEMS[s].removesuffix(", prompted"), *(between(difference(SHIPPED, s, m)) for m in ("summary", "item_f1", "exact"))] for s in CLAUDE]
     return f"""**200 held-out receipts, each system run once.**
 
 {table(MAIN_HEAD, main_rows())}
@@ -295,8 +295,9 @@ def readme() -> str:
 A line item is right only when its name, quantity, unit price, discount and line price all match the label.
 "Whole receipt" needs every item and every amount.
 
-Against Haiku, the tuned model is {between(gap["summary"])} on summary fields,
-{between(gap["item_f1"])} on line items and {between(gap["exact"])} on whole receipts.
+How far the tuned model, schema enforced, is ahead of each Claude model, with a 95% interval:
+
+{table(["Against", *MAIN_HEAD[2:]], gaps)}
 
 **The ship gates, set before the run.**
 
