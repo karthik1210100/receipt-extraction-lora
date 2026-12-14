@@ -364,6 +364,11 @@ taken out of training. A second adapter was trained with them left in.
 
 {copies()}
 
+Two cautions. The second adapter also had {sum(r["split"] == "copy" for r in receipts().values())} more receipts to learn from, so some of its gain is more data,
+not memory. And the tuned model does better on the receipts that had a copy even with the copies removed,
+while Haiku does not. Receipts from the same shops, too different to count as copies, are still in training.
+The other {len(scores(SHIPPED)) - sum(had_copy for had_copy in (receipts()[n]["had_copy"] for n in scores(SHIPPED)))} receipts are the fairer test of a new layout.
+
 ## Text from a real OCR program
 
 CORD's text was corrected by people. Here the same 200 photos were read by RapidOCR, with nothing corrected.
