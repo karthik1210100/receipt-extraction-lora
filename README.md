@@ -75,6 +75,15 @@ python -m slotfill.serve          # loads the model and the adapter from this re
 curl --data-binary $'1 ES TEH  5,000\nTOTAL  5,000' http://127.0.0.1:8321/extract
 ```
 
+Faster, through vLLM. It needs its own environment, because it pins another version of torch:
+
+```bash
+python -m venv .venv-vllm && .venv-vllm/bin/pip install vllm==0.35.0
+.venv-vllm/bin/vllm serve Qwen/Qwen3.5-0.8B --port 8458 --language-model-only --enable-lora \
+  --lora-modules tuned=adapter --max-model-len 4096 --max-num-seqs 8 --gpu-memory-utilization 0.85
+python -m slotfill.serve --vllm http://127.0.0.1:8458
+```
+
 To repeat the whole experiment: `evals.fetch`, `evals.build`, `evals.train`, `evals.predict`, `evals.claude` and
 `evals.latency`, each with `python -m`. The header of each file shows its options.
 
