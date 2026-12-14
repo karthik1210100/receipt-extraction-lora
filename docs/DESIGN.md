@@ -93,7 +93,7 @@ Settings were fixed before any development score: rank 16, alpha 32, learning ra
 steps. The step count came from the training loss of a first run, which flattened after about 100 steps.
 Every adapter, from 100 receipts to all 662, gets the same 200 steps.
 
-One bug cost a day of GPU time: the model's config names `<|endoftext|>` as the end of an answer, but the chat
+One bug made the first speed test useless: the model's config names `<|endoftext|>` as the end of an answer, but the chat
 format ends with `<|im_end|>`. Every answer ran on to the length limit. The server now names the right token.
 
 ### The prompted models (`slotfill/prompt.py`, `evals/claude.py`)
