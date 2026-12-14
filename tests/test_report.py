@@ -36,3 +36,11 @@ def test_the_cheapest_prompt_ships_only_if_it_is_valid_and_close_to_the_best():
 def test_no_prompt_is_named_when_none_meets_the_rule():
     with pytest.raises(ValueError):
         prompt_to_ship({"large": prompted(valid=0.9)}, {"large": 9.0})
+
+
+def test_the_saved_answers_keep_their_gates_and_verdict():
+    """The held-out run happened once. If scoring code changes its outcome, this should fail loudly."""
+    from evals.report import gates, verdict
+
+    assert {g["id"]: g["pass"] for g in gates()} == {"schema": True, "fields": False, "cost": False, "speed": True, "import": True}
+    assert verdict() == "Ship the prompt, with Claude Sonnet 5.5"
