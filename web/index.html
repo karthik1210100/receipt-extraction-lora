@@ -11,7 +11,7 @@
 <body>
 <header>
   <h1>Who reads the receipt right?</h1>
-  <p>A small model trained on 662 real receipts, and large models that only got instructions. Pick one of the 200 receipts that were kept out of training. Wrong values are struck out, with the right one written in blue.</p>
+  <p>A small model trained on 662 real receipts, against two Claude models given the rules, four worked examples and an enforced schema. Claude also thought before many of its answers. Pick one of the 200 receipts that were kept out of training. Wrong values are struck out, with the right one written in blue.</p>
 </header>
 
 <main>
@@ -36,7 +36,7 @@
   <section class="charts">
     <figure>
       <h2 id="curve-title">How many labelled receipts does it need?</h2>
-      <p>Line items read right by the small model after training on 100, 200, 400 and 662 receipts. F1 counts both missed and made-up items.</p>
+      <p>Line items read right by the small model after training on 100, 200, 400 and 662 receipts. The dashed lines are Claude, prompted with the rules, four examples and an enforced schema. F1 counts both missed and made-up items.</p>
       <div class="chart" id="curve"></div>
       <details><summary>The numbers</summary><div class="scroll" id="curve-table"></div></details>
     </figure>

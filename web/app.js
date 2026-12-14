@@ -22,18 +22,21 @@ function el(tag, props = {}, ...children) {
 
 const number = (value) => (typeof value === "number" ? value.toLocaleString("en-US") : value);
 
+/** Words for a screen reader, which does not announce a strike-through or the pen colour. */
+const spoken = (text) => el("span", { className: "visually-hidden" }, text);
+
 /** A value as the model gave it, corrected in pen when the label says otherwise. */
 function value(given, label, shown = number) {
   const print = (v) => (v === null ? "none" : shown(v));
   if (given === label) return given === null ? [] : [print(given)];
-  return [el("del", {}, print(given)), " ", el("ins", {}, print(label))];
+  return [el("del", {}, spoken("read: "), print(given)), " ", el("ins", {}, spoken("label: "), print(label))];
 }
 
 const sameName = (a, b) => [a, b].map((n) => (n ?? "").toLowerCase().split(/\s+/).sort().join(" ")).reduce((x, y) => x === y);
 
 function itemLine([label, given]) {
   if (!given) return el("div", { className: "item" }, el("ins", {}, `missed: ${label.name ?? "no name"}, ${number(label.line_price) ?? "no price"}`));
-  if (!label) return el("div", { className: "item" }, el("del", {}, `${given.name ?? "no name"}, ${number(given.line_price) ?? "no price"}`), " ", el("ins", {}, "not an item"));
+  if (!label) return el("div", { className: "item" }, el("del", {}, spoken("read: "), `${given.name ?? "no name"}, ${number(given.line_price) ?? "no price"}`), " ", el("ins", {}, spoken("label: "), "not an item"));
   const name = sameName(given.name, label.name) ? [given.name ?? "no name"] : value(given.name, label.name);
   const left = [...value(given.quantity, label.quantity, (v) => `${number(v)} x`), " ", ...value(given.unit_price, label.unit_price), " "];
   const discount = value(given.discount, label.discount, (v) => `−${number(v)}`);
@@ -163,7 +166,7 @@ const percent = (v) => `${(100 * v).toFixed(1)}%`;
   const { points, claude } = data.curve;
   const xs = points.map((p) => p.examples);
   // Claude's levels are labelled at the left, where the tuned model's line is far below them.
-  const level = (name, v, labelUp) => ({ name: `${name}, only instructions`, dashed: true, points: [[xs[0], v], [xs.at(-1), v]], labelUp, labelAt: 0, before: false });
+  const level = (name, v, labelUp) => ({ name: `${name}, prompted`, dashed: true, points: [[xs[0], v], [xs.at(-1), v]], labelUp, labelAt: 0, before: false });
   const values = [...points.map((p) => p.item_f1), ...Object.values(claude)];
   const low = Math.floor(Math.min(...values) * 20) / 20;
   const yTicks = Array.from({ length: Math.round((1 - low) / 0.05) + 1 }, (_, i) => low + i * 0.05);
