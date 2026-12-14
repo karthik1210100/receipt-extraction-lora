@@ -37,6 +37,25 @@ model read, with the mistakes corrected in blue.
 - The small model's time is from a laptop GPU next to the caller. Claude's time is the API time for each
   request, network included. Prices are list prices on 12 December 2026.
 
+## What still goes wrong
+
+- **The small model reads extra lines as items.** A modifier like "- Sedang" (medium), a count like "2 QT", or a
+  tax base like "DPP" becomes an item with a price. Claude makes this mistake less often.
+- **Long names that run over two lines.** Every system sometimes joins the second line to the wrong item, or
+  keeps a product code that the labellers left out.
+- **Receipts that do not add up.** About one label in fifteen fails the import check itself, so a correct
+  reading of a wrong receipt is still sent to a person. That is the safe way round.
+
+## What I learned building it
+
+The first speed test gave nonsense: every answer ran to the length limit. The model's own config names a
+different end token from the chat format it was trained on, so it never stopped. One line fixed it. Only the
+timing showed it.
+
+CORD also had copies of 45 of its 200 test receipts in its training split. Training on them would have
+flattered the small model on exactly those receipts, so they were removed from training first. A second
+adapter trained with them left in shows the difference.
+
 ## Run it
 
 Scoring the saved answers needs Python 3.12 or later and nothing else. No GPU, no model, no network.
