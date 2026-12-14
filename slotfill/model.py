@@ -38,8 +38,11 @@ class Extractor:
         self.grammar = xgrammar.GrammarCompiler(info).compile_json_schema(SCHEMA, any_whitespace=False, separators=(",", ":"))
 
     @torch.inference_mode()
-    def answer(self, texts: list[str], enforce: bool, limit: int = 2048) -> list[dict]:
-        """One answer per receipt, always the most likely tokens. `enforce` allows only tokens that fit the schema."""
+    def answer(self, texts: list[str], enforce: bool, limit: int = 1024) -> list[dict]:
+        """One answer per receipt, always the most likely tokens. `enforce` allows only tokens that fit the schema.
+
+        The longest label in the data is 701 tokens, so an answer cut off at `limit` was going wrong anyway.
+        """
         start = time.perf_counter()
         prompts = [self.tokenizer.apply_chat_template(messages(text, self.system), tokenize=False, add_generation_prompt=True) for text in texts]
         batch = self.tokenizer(prompts, return_tensors="pt", padding=True, add_special_tokens=False).to(self.model.device)

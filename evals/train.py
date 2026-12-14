@@ -29,7 +29,7 @@ class Settings:
     rank: int = 16
     alpha: int = 32
     learning_rate: float = 2e-4
-    steps: int = 250
+    steps: int = 200
     batch: int = 8
     seed: int = 0
     leaky: bool = False
@@ -53,6 +53,17 @@ def batches(examples: list, size: int, steps: int, seed: int):
         queue = queue[size:]
 
 
+def pieces(batch: list, budget: int = 2048) -> list[list]:
+    """Split a batch so no piece holds more than `budget` tokens, padding included. Long receipts go alone."""
+    out = []
+    for ids, prompt in sorted(batch, key=lambda example: -len(example[0])):
+        if out and (len(out[-1]) + 1) * len(out[-1][0][0]) <= budget:
+            out[-1].append((ids, prompt))
+        else:
+            out.append([(ids, prompt)])
+    return out
+
+
 def collate(batch: list, pad: int) -> dict:
     longest = math.ceil(max(len(ids) for ids, _ in batch) / 64) * 64  # few lengths: the GPU code is compiled once for each
     rows = [(ids + [pad] * (longest - len(ids)), [-100] * prompt + ids[prompt:] + [-100] * (longest - len(ids)),
@@ -61,7 +72,7 @@ def collate(batch: list, pad: int) -> dict:
 
 
 def answer_loss(model, batch: dict) -> torch.Tensor:
-    """Mean loss over the answer tokens only.
+    """Summed loss over the answer tokens only.
 
     The vocabulary has 248,000 entries, so scores for every position would not fit on a 6 GB card.
     They are made for the answer alone, 256 positions at a time, and made again on the way back.
@@ -75,7 +86,7 @@ def answer_loss(model, batch: dict) -> torch.Tensor:
         return cross_entropy(model.lm_head(some).float(), targets, reduction="sum")
 
     parts = zip(hidden.split(256), labels.split(256))
-    return sum(checkpoint(part, some, targets, use_reentrant=False) for some, targets in parts) / len(labels)
+    return sum(checkpoint(part, some, targets, use_reentrant=False) for some, targets in parts)
 
 
 def train(settings: Settings, out):
@@ -94,14 +105,18 @@ def train(settings: Settings, out):
     start, losses = time.time(), []
     model.train()
     for step, batch in enumerate(batches(examples, settings.batch, settings.steps, settings.seed), 1):
-        with torch.autocast("cuda", dtype=torch.bfloat16):
-            loss = answer_loss(model.get_base_model(), collate(batch, tokenizer.pad_token_id))
-        loss.backward()
+        # Pieces of one batch add up to the same gradient as the whole batch, in less GPU memory.
+        answer_tokens, loss = sum(len(ids) - prompt for ids, prompt in batch), 0.0
+        for piece in pieces(batch):
+            with torch.autocast("cuda", dtype=torch.bfloat16):
+                part = answer_loss(model.get_base_model(), collate(piece, tokenizer.pad_token_id)) / answer_tokens
+            part.backward()
+            loss += part.item()
         torch.nn.utils.clip_grad_norm_(weights, 1.0)
         optimizer.step()
         schedule.step()
         optimizer.zero_grad()
-        losses.append(loss.item())
+        losses.append(loss)
         if step % 25 == 0:
             print(f"step {step}  loss {sum(losses[-25:]) / 25:.4f}  {time.time() - start:.0f}s", flush=True)
     for weight in weights:

@@ -77,9 +77,24 @@ the only way in: it returns a record or nothing.
 
 ### The small model (`slotfill/model.py`, `evals/train.py`)
 
-Qwen3.5 0.8B with a LoRA adapter, trained with a 130-line script. The prompt is one sentence, because the
-rules are learned. Loss is taken on the answer only. The model's 248,000-word vocabulary made the first
-attempt run out of memory, so scores are computed for the answer positions only, 256 at a time.
+Qwen3.5 0.8B with a LoRA adapter, trained with a short script. The prompt is one sentence, because the
+rules are learned. Loss is taken on the answer only.
+
+Fitting it on a 6 GB card took three fixes, each found by running out of memory:
+
+- The vocabulary has 248,000 entries. Scores for every position of a batch took 2 GB, so they are made for the
+  answer positions only, 256 at a time.
+- A batch of eight long receipts is over 9,000 tokens. Batches are split into pieces of at most 2,048 tokens,
+  and the pieces add up to the same gradient.
+- Plain PyTorch runs the model's linear-attention layers slowly and with more memory. `flash-linear-attention`
+  halves both. It is optional, and it needs a C compiler and Python's headers.
+
+Settings were fixed before any development score: rank 16, alpha 32, learning rate 2e-4, batches of 8, 200
+steps. The step count came from the training loss of a first run, which flattened after about 100 steps.
+Every adapter, from 100 receipts to all 662, gets the same 200 steps.
+
+One bug cost a day of GPU time: the model's config names `<|endoftext|>` as the end of an answer, but the chat
+format ends with `<|im_end|>`. Every answer ran on to the length limit. The server now names the right token.
 
 ### The prompted models (`slotfill/prompt.py`, `evals/claude.py`)
 
@@ -117,3 +132,38 @@ and Haiku run again on that text. No gate depends on it. It shows how much each 
 
 Word order in names is ignored because CORD scrambles it in some labels. That was decided on development
 receipts, before the held-out run.
+
+## What changed from the plan, and why
+
+- **Copies are removed, not only reported.** See "Data" above.
+- **The schema got one more field.** Some receipts give a discount on a single item. Without a place for it their
+  lines cannot add up, and the import check would send good records to a person.
+- **The text is cleaner than a real scan.** CORD keeps only the labelled lines and corrects the words. That is why
+  the photos are read again with a real OCR program.
+
+## Alternatives turned down
+
+- **Train on the photos.** A vision model would skip the OCR step, but it is a second project, and it would hide
+  whether a mistake came from seeing or from understanding.
+- **Let a large model write the training labels.** It is cheaper than people, but then the small model can only
+  copy the model it is compared with. CORD's labels were made by people.
+- **Repair broken JSON.** A repair step hides how often the schema breaks. Only a code fence around the answer is
+  forgiven.
+- **Score with another model.** The labels are exact values, so code can compare them.
+- **A bigger small model.** A 2B or 4B model needs 4-bit training to fit on 6 GB. The 0.8B model already shows
+  where the money goes, and size would not change the price of an idle GPU.
+
+## Known gaps
+
+- **Receipts are not freight invoices.** They are short, in one currency, and mostly from restaurants. Real invoices
+  have more pages, more fields and more layouts. The 2-point margins here say nothing about those.
+- **All the models may have seen CORD.** It is public. The held-out receipts were kept from the adapter's training,
+  but nobody outside can check what is in Qwen's or Claude's own training data.
+- **200 receipts are a small test.** They can tell a 10-point gap from none. They cannot settle a 1-point gap.
+- **Some labels are wrong.** The tuned model can learn the labellers' habits, and the prompt can only be told about
+  the ones someone noticed.
+- **One training run per size.** The curve shows the trend. A second random seed could move any point.
+- **Speed is from two different places.** The small model ran on a laptop GPU next to the caller. Claude's time
+  includes the network and the command-line tool's own work for each request.
+- **The cost leaves out people.** Labelling 662 receipts, retraining, and being on call for a GPU are not in the
+  table. They all count against the tuned model.
