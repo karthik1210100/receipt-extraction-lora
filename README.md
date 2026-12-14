@@ -25,6 +25,18 @@ model read, with the mistakes corrected in blue.
 <!-- results -->
 <!-- /results -->
 
+**Read these numbers with care.**
+
+- 200 receipts can show a gap of several points. They cannot settle one of a point or two: look at the intervals
+  in [all results](docs/RESULTS.md) before reading anything into a small gap.
+- Some labels are wrong, and they stayed wrong. [How the labels were made](docs/LABELS.md) lists what is known.
+  A tuned model can learn the labellers' habits, which a prompt cannot.
+- CORD's text was corrected by people. Text from a real OCR program is worse, and every system loses some
+  accuracy on it.
+- CORD is public, so Qwen and Claude may have seen these receipts while they were made.
+- The small model's time is from a laptop GPU next to the caller. Claude's time is the API time for each
+  request, network included. Prices are list prices on 12 December 2026.
+
 ## Run it
 
 Scoring the saved answers needs Python 3.12 or later and nothing else. No GPU, no model, no network.
