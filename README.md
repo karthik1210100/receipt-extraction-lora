@@ -41,6 +41,11 @@ Rented only for a nightly batch, the same GPU would cost a fraction of Haiku. Th
   A tuned model can learn the labellers' habits, which a prompt cannot.
 - CORD's text was corrected by people. Text from a real OCR program is worse, and every system loses some
   accuracy on it.
+- The tuned model has seen other receipts from many of the same shops. On the held-out receipts with no
+  near-copy in training it is a little behind Haiku, not level with it.
+- Haiku's prompt was tuned on its mistakes on the 80 development receipts. Its line-item score fell much
+  more from those to the held-out ones than the tuned model's or Sonnet's did. Tuning a prompt on a small
+  set flatters it the same way as tuning a model.
 - CORD is public, so Qwen and Claude may have seen these receipts while they were made.
 - The small model's time is from a laptop GPU next to the caller. Claude's time is the API time for each
   request, network included. Prices are list prices on 12 December 2026.
