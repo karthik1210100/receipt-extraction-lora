@@ -6,7 +6,8 @@ const tuned = "adapter-enforced";
 const FILTERS = {
   all: ["all 200 receipts", () => true],
   tuned: ["where the tuned model is wrong", (r) => r.slips[tuned].wrong],
-  claude: ["where Claude Haiku is wrong", (r) => r.slips.haiku.wrong],
+  haiku: ["where Claude Haiku is wrong", (r) => r.slips.haiku.wrong],
+  sonnet: ["where Claude Sonnet is wrong", (r) => r.slips.sonnet.wrong],
   split: ["where the two disagree on being right", (r) => !r.slips[tuned].wrong !== !r.slips.haiku.wrong],
   person: ["sent to a person by the import check", (r) => r.slips[tuned].problems.length],
 };
@@ -161,7 +162,8 @@ const percent = (v) => `${(100 * v).toFixed(1)}%`;
 {
   const { points, claude } = data.curve;
   const xs = points.map((p) => p.examples);
-  const level = (name, v, labelUp) => ({ name: `${name}, only instructions`, dashed: true, points: [[xs[0], v], [xs.at(-1), v]], labelUp });
+  // Claude's levels are labelled at the left, where the tuned model's line is far below them.
+  const level = (name, v, labelUp) => ({ name: `${name}, only instructions`, dashed: true, points: [[xs[0], v], [xs.at(-1), v]], labelUp, labelAt: 0, before: false });
   const values = [...points.map((p) => p.item_f1), ...Object.values(claude)];
   const low = Math.floor(Math.min(...values) * 20) / 20;
   const yTicks = Array.from({ length: Math.round((1 - low) / 0.05) + 1 }, (_, i) => low + i * 0.05);
@@ -184,12 +186,12 @@ const percent = (v) => `${(100 * v).toFixed(1)}%`;
   const when = (id) => number(Math.round((1000 * month) / claude[id] / 1000) * 1000);
   $("cost-text").textContent = `One small GPU rented all month costs ${money(month)}, busy or not. It becomes cheaper than Claude Sonnet above about ${when("sonnet")} receipts a month, and cheaper than Claude Haiku above about ${when("haiku")}.`;
   chart($("cost"), {
-    xs, ticks: [1e3, 1e4, 1e5, 1e6], yTicks: [0.1, 1, 10, 100, 1e3, 1e4], y: { log: true, format: (v) => (v < 1 ? "10¢" : `$${number(v)}`) },
+    xs, ticks: [1e3, 1e4, 1e5, 1e6], yTicks: [0.1, 1, 10, 100, 1e3, 1e4], y: { log: true, format: (v) => (v < 1 ? "$0.10" : `$${number(v)}`) },
     xLabel: "Receipts a month (each step is ten times more)",
     title: `Monthly cost by number of receipts. At ${number(volume)} a month: GPU ${money(month)}, Haiku ${money(bill("haiku", volume))}, Sonnet ${money(bill("sonnet", volume))}.`,
     lines: [
       { name: "Own GPU, always on", color: INK.tuned, points: xs.map((x) => [x, month]), labelAt: 0 },
-      { name: "Claude Sonnet", color: INK.sonnet, points: xs.map((x) => [x, bill("sonnet", x)]), labelAt: 4, labelUp: 8, before: true },
+      { name: "Claude Sonnet", color: INK.sonnet, points: xs.map((x) => [x, bill("sonnet", x)]), labelAt: 8, labelUp: 10, before: true },
       { name: "Claude Haiku", color: INK.haiku, points: xs.map((x) => [x, bill("haiku", x)]), labelAt: 5, labelUp: -20, before: false },
     ],
     read: (x) => [`${number(x)} a month`, `GPU: ${money(month)}${x > capacity ? " (needs more than one)" : ""}`, `Sonnet: ${money(bill("sonnet", x))}`, `Haiku: ${money(bill("haiku", x))}`],
