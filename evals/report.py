@@ -272,6 +272,11 @@ def photos() -> str:
     return table(["Clean text → OCR text", *MAIN_HEAD[2:]], rows)
 
 
+def looped(system: str) -> int:
+    """Answers that stopped at the length limit, which is where enforced answers can still be invalid."""
+    return sum(row["output_tokens"] >= 1024 for row in answers(system).values())
+
+
 def training() -> dict:
     return read_json(ROOT / "adapter/training.json")
 
@@ -293,7 +298,8 @@ def readme() -> str:
 {table(MAIN_HEAD, main_rows())}
 
 A line item is right only when its name, quantity, unit price, discount and line price all match the label.
-"Whole receipt" needs every item and every amount.
+"Whole receipt" needs every item and every amount. Enforcing the schema cannot save an answer that never ends:
+the untuned model repeated an item until the length limit on {looped("base-enforced")} receipts.
 
 How far the tuned model, schema enforced, is ahead of each Claude model, with a 95% interval:
 
@@ -371,9 +377,14 @@ The other {len(scores(SHIPPED)) - sum(had_copy for had_copy in (receipts()[n]["h
 
 ## Text from a real OCR program
 
-CORD's text was corrected by people. Here the same 200 photos were read by RapidOCR, with nothing corrected.
+CORD's text was corrected by people. Here the same 200 photos were read by RapidOCR, with its default settings
+and nothing corrected.
 
 {photos()}
+
+Most of the loss is in quantities. RapidOCR often misses a lone "1" in front of an item, so "1 x 17,000" arrives
+as "x 17,000". Names come next, from letters and spaces it misreads. A better OCR setup would lose less. This
+shows how much clean text flatters every system here, not how good OCR can be.
 
 ## The import check
 

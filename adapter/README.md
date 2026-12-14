@@ -12,6 +12,13 @@ A LoRA adapter that turns the text of one Indonesian till receipt into one stric
 subtotal, discount, service, tax and total, in whole rupiah.
 
 <!-- results -->
+| | |
+|---|---|
+| Base model | [Qwen/Qwen3.5-0.8B](https://huggingface.co/Qwen/Qwen3.5-0.8B) at revision `2fc06364715b` |
+| Training data | 662 labelled receipts from CORD v2 |
+| LoRA | rank 16, alpha 32, on every linear layer, 10,822,656 weights |
+| Training | 200 steps of 8 receipts (2.4 passes), learning rate 0.0002, seed 0 |
+| Held-out result | 98.5% of summary fields, 84.2% F1 on line items, 77.5% of whole receipts |
 <!-- /results -->
 
 ## Use it

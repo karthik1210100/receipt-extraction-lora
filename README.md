@@ -31,6 +31,53 @@ The small model is fast enough. Served by vLLM on a laptop GPU, it answered quic
 Rented only for a nightly batch, the same GPU would cost a fraction of Haiku. That is the case where tuning pays.
 
 <!-- results -->
+**200 held-out receipts, each system run once.**
+
+| System | Valid | Summary fields | Line items (F1) | Whole receipt |
+| --- | ---: | ---: | ---: | ---: |
+| Claude Sonnet 5.5, prompted | 100.0% | 98.7% | 91.9% | 83.5% |
+| Claude Haiku 5.5, prompted | 100.0% | 99.0% | 84.9% | 76.0% |
+| Qwen3.5 0.8B, same prompt | 88.5% | 68.4% | 12.6% | 1.0% |
+| The same, schema enforced | 96.5% | 74.9% | 13.3% | 1.0% |
+| Qwen3.5 0.8B, tuned | 100.0% | 98.5% | 84.2% | 77.5% |
+| The same, schema enforced | 100.0% | 98.5% | 84.2% | 77.5% |
+
+A line item is right only when its name, quantity, unit price, discount and line price all match the label.
+"Whole receipt" needs every item and every amount. Enforcing the schema cannot save an answer that never ends:
+the untuned model repeated an item until the length limit on 7 receipts.
+
+How far the tuned model, schema enforced, is ahead of each Claude model, with a 95% interval:
+
+| Against | Summary fields | Line items (F1) | Whole receipt |
+| --- | ---: | ---: | ---: |
+| Claude Sonnet 5.5 | -0.2 points (-1.2 to +0.8) | -7.7 points (-13.4 to -2.4) | -6.0 points (-12.0 to +0.0) |
+| Claude Haiku 5.5 | -0.5 points (-1.3 to +0.3) | -0.8 points (-5.9 to +3.9) | +1.5 points (-4.5 to +7.5) |
+
+**The ship gates, set before the run.**
+
+| Gate | Pass mark | Measured | Result |
+| --- | --- | --- | --- |
+| Schema | 99% valid when free, 100% when enforced | 100.0% free, 100.0% enforced | pass |
+| Fields | At most 2 points behind the best prompted Claude | summary -0.5 points, line items -7.7 points | **fail** |
+| Cost | Cheaper than the cheapest prompted Claude at 40,000 a month | $4.93 against $0.41 per 1,000 | **fail** |
+| Speed | p95 no longer than the fastest prompted Claude | 3.4 s against 5.8 s | pass |
+| Safe import | At most 2% of accepted records have a wrong total | 2 of 172 (1.2%) | pass |
+
+**Ship the prompt, with Claude Sonnet 5.5.** The rule was fixed in advance: the adapter ships only if the first four gates all pass.
+
+**Cost and time for one receipt.**
+
+|  | Per 1,000 | 40,000 a month | p50 | p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Claude Sonnet 5.5, prompted | $5.15 | $206.19 | 2.4 s | 5.8 s |
+| Claude Haiku 5.5, prompted | $0.41 | $16.32 | 2.8 s | 7.1 s |
+| Tuned model, own GPU always on | $4.93 | $197.10 | 1.3 s | 3.4 s |
+| Tuned model, GPU rented only for a nightly batch | $0.02 | $0.85 | next morning | next morning |
+
+The always-on GPU becomes cheaper than Sonnet above 38,237 receipts a month, and cheaper than Haiku above 483,147.
+
+[All results](docs/RESULTS.md): how many labels it takes, what copied receipts would have done, text from a
+real OCR program, and how good the import check is.
 <!-- /results -->
 
 **Read these numbers with care.**
@@ -39,8 +86,8 @@ Rented only for a nightly batch, the same GPU would cost a fraction of Haiku. Th
   in [all results](docs/RESULTS.md) before reading anything into a small gap.
 - Some labels are wrong, and they stayed wrong. [How the labels were made](docs/LABELS.md) lists what is known.
   A tuned model can learn the labellers' habits, which a prompt cannot.
-- CORD's text was corrected by people. Text from a real OCR program is worse, and every system loses some
-  accuracy on it.
+- CORD's text was corrected by people. On text from a real OCR program, both Haiku and the tuned model get
+  far fewer line items right, mostly because it drops quantities. See [all results](docs/RESULTS.md).
 - The tuned model has seen other receipts from many of the same shops. On the held-out receipts with no
   near-copy in training it is a little behind Haiku, not level with it.
 - Haiku's prompt was tuned on its mistakes on the 80 development receipts. Its line-item score fell much
@@ -53,19 +100,26 @@ Rented only for a nightly batch, the same GPU would cost a fraction of Haiku. Th
 ## What still goes wrong
 
 - **The small model reads extra lines as items.** A modifier like "- Sedang" (medium), a count like "2 QT", or a
-  tax base like "DPP" becomes an item with a price. Claude makes this mistake less often.
+  tax base like "DPP" becomes an item with a price. Its records then fail to add up, so it sends more receipts
+  to a person than Claude does. Most of those really are wrong, which is the check doing its job.
+- **Real OCR text.** Every system loses most of what it gained from clean text. A quantity the OCR misses is a
+  quantity no model can read.
 - **Long names that run over two lines.** Every system sometimes joins the second line to the wrong item, or
   keeps a product code that the labellers left out.
-- **Receipts that do not add up.** About one label in fifteen fails the import check itself, so a correct
-  reading of a wrong receipt is still sent to a person. That is the safe way round.
+- **Receipts that do not add up.** Some labels fail the import check themselves, so a correct reading of a
+  wrong receipt still goes to a person. That is the safe way round.
 
 ## What I learned building it
+
+The tuned model never broke the schema, even without enforcement. Getting the format right was the easy
+part. Reading the receipt right was the hard part, and there the small model was only as good as the cheaper
+Claude model.
 
 The first speed test gave nonsense: every answer ran to the length limit. The model's own config names a
 different end token from the chat format it was trained on, so it never stopped. One line fixed it. Only the
 timing showed it.
 
-CORD also had copies of 45 of its 200 test receipts in its training split. Training on them would have
+CORD also has copies of some of its test receipts in its training split. Training on them would have
 flattered the small model on exactly those receipts, so they were removed from training first. A second
 adapter trained with them left in shows the difference.
 
@@ -98,8 +152,8 @@ python -m venv .venv-vllm && .venv-vllm/bin/pip install vllm==0.35.0
 python -m slotfill.serve --vllm http://127.0.0.1:8458
 ```
 
-To repeat the whole experiment: `evals.fetch`, `evals.build`, `evals.train`, `evals.predict`, `evals.claude` and
-`evals.latency`, each with `python -m`. The header of each file shows its options.
+To repeat the whole experiment: `evals.fetch`, `evals.build`, `evals.train`, `evals.predict`, `evals.claude`,
+`evals.photos` and `evals.latency`, each with `python -m`. The header of each file shows its options.
 
 ## How the code is arranged
 
@@ -121,4 +175,4 @@ labels, reshaped here · [Qwen3.5 0.8B](https://huggingface.co/Qwen/Qwen3.5-0.8B
 [Claude prices](https://platform.claude.com/docs/en/about-claude/pricing) and
 [RunPod prices](https://www.runpod.io/pricing), read on 12 December 2026
 
-Project brief from [baswe.ai](https://baswe.ai). Built with AI coding tools. MIT licence, except the data (CC BY 4.0).
+Project brief from baswe.ai. Built with AI coding tools. MIT licence.
