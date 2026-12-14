@@ -1,6 +1,7 @@
 """A small HTTP server: receipt text in, a checked record out.
 
-    python -m slotfill.serve --port 8321
+    python -m slotfill.serve --port 8321                            loads the model itself
+    python -m slotfill.serve --vllm http://127.0.0.1:8458           or asks vLLM, which is faster
     curl --data-binary $'1 ES TEH  5,000\\nTOTAL  5,000' http://127.0.0.1:8321/extract
 """
 import argparse
@@ -51,11 +52,17 @@ def make_server(extractor, port: int, host: str = "127.0.0.1") -> ThreadingHTTPS
 
 
 def main():
-    from slotfill.model import ADAPTER, Extractor  # slow to import, and the tests do not need it
-
     args = argparse.ArgumentParser()
     args.add_argument("--port", type=int, default=8321)
-    server = make_server(Extractor(ADAPTER), args.parse_args().port)
+    args.add_argument("--vllm", metavar="URL", help="use the model served by vLLM instead of loading it here")
+    args = args.parse_args()
+    if args.vllm:
+        from slotfill.remote import Remote
+        extractor = Remote(args.vllm)
+    else:
+        from slotfill.model import ADAPTER, Extractor  # slow to import, and the tests do not need it
+        extractor = Extractor(ADAPTER)
+    server = make_server(extractor, args.port)
     print(f"ready on http://127.0.0.1:{server.server_port}/extract", flush=True)
     server.serve_forever()
 
