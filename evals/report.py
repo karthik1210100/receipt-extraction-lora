@@ -206,7 +206,7 @@ def splits() -> str:
     return f"""| Split | Receipts | Used for |
 |---|---:|---|
 | Training | {count["train"]} | Training the adapter, and the four examples in the prompt |
-| Development | {count["dev"]} | Every choice: settings, prompt wording, which small model. Drawn at random from pool receipts that have no near-copy in the pool |
+| Development | {count["dev"]} | Every choice: the prompt's wording, the learning rate, how names are compared. Drawn at random from pool receipts that have no near-copy in the pool |
 | Removed | {count["copy"]} | Nothing, except to measure what they would have done |
 | Held out | {count["heldout"]} | CORD's own validation and test splits. Run once, at the end |
 

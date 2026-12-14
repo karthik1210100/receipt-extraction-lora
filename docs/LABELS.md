@@ -73,7 +73,7 @@ not even the ones that are clearly wrong.
 | Split | Receipts | Used for |
 |---|---:|---|
 | Training | 662 | Training the adapter, and the four examples in the prompt |
-| Development | 80 | Every choice: settings, prompt wording, which small model. Drawn at random from pool receipts that have no near-copy in the pool |
+| Development | 80 | Every choice: the prompt's wording, the learning rate, how names are compared. Drawn at random from pool receipts that have no near-copy in the pool |
 | Removed | 58 | Nothing, except to measure what they would have done |
 | Held out | 200 | CORD's own validation and test splits. Run once, at the end |
 

@@ -191,6 +191,10 @@ receipts, before the held-out run.
 - **Some labels are wrong.** The tuned model can learn the labellers' habits, and the prompt can only be told about
   the ones someone noticed.
 - **One training run per size.** The curve shows the trend. A second random seed could move any point.
+- **Clean text only.** The adapter never saw OCR mistakes. On text from a real OCR program it loses as much as
+  Haiku does, and both lose most of their line items. Training on OCR text is the obvious next step.
+- **Same shops in training.** Near-copies were removed, but other receipts from the same shops were not. The
+  tuned model does better on those shops than on new ones, and the gates count both.
 - **Speed is from two different places.** The small model ran on a laptop GPU next to the caller. Claude's time
   includes the network and the command-line tool's own work for each request.
 - **The cost leaves out people.** Labelling 662 receipts, retraining, and being on call for a GPU are not in the

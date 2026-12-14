@@ -6,3 +6,7 @@ pytest==9.2.0
 torch==2.15.0
 transformers==5.27.1
 xgrammar==0.2.9
+# Optional. Halves training time and memory, but needs a C compiler and Python's headers at first use:
+#   flash-linear-attention==0.6.1 triton==3.9.0
+# Only for evals/photos.py:
+#   rapidocr==3.10.1 onnxruntime==1.32.0 pillow==13.0.0
