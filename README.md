@@ -81,7 +81,7 @@ Faster, through vLLM. It needs its own environment, because it pins another vers
 python -m venv .venv-vllm && .venv-vllm/bin/pip install vllm==0.35.0
 .venv-vllm/bin/vllm serve Qwen/Qwen3.5-0.8B --port 8458 --language-model-only --enable-lora \
   --max-lora-rank 32 --lora-modules tuned=adapter --max-model-len 4096 --max-num-seqs 8 \
-  --gpu-memory-utilization 0.85 --dtype bfloat16
+  --gpu-memory-utilization 0.85 --dtype bfloat16 --revision 2fc06364715b967f1860aea9cf38778875588b17
 python -m slotfill.serve --vllm http://127.0.0.1:8458
 ```
 
