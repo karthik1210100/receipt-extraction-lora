@@ -1,8 +1,8 @@
 # Receipt Extraction LoRA: design
 
 - **Author:** Karthikeyan (karthik1210100)
-- **Status:** Building
-- **Date:** 2026-12-12
+- **Status:** Built, not yet reviewed
+- **Date:** 2026-12-14
 
 ## The problem
 
@@ -23,6 +23,9 @@ These pass marks were written before any model was run on the held-out receipts.
 | **3. Cost** | At 40,000 documents a month the adapter costs less per 1,000 than the cheapest prompted model, with one rented GPU switched on all month, because invoices arrive all day |
 | **4. Speed** | The adapter's p95 time for one document is no longer than the p95 of the fastest prompted model |
 | **5. Safe import** | Of the records the import check accepts, at most 2% have a wrong total |
+
+The measured values are in the [README](../README.md#results). Nothing in this table changed after the
+held-out run.
 
 **The rule for the recommendation:** ship the adapter only if gates 1 to 4 all pass. If not, ship the
 cheapest prompted model that is valid at least 99% of the time and within 2 points of the best one.
@@ -192,3 +195,7 @@ receipts, before the held-out run.
   includes the network and the command-line tool's own work for each request.
 - **The cost leaves out people.** Labelling 662 receipts, retraining, and being on call for a GPU are not in the
   table. They all count against the tuned model.
+
+## What reviews changed
+
+Nothing yet. This section is for the review round.
