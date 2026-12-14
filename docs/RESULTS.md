@@ -21,6 +21,7 @@ CI fails if they differ. The [README](../README.md) has the main table and the s
 | Service | 25 of 26 | 25 of 26 | 25 of 25 |
 | Tax | 88 of 89 | 88 of 89 | 88 of 88 |
 | Total | 192 of 196 | 190 of 194 | 187 of 196 |
+| All five (added after the review) | 97.2% | 97.8% | 96.7% |
 
 ## How many labels does it take?
 
@@ -47,8 +48,24 @@ taken out of training. A second adapter was trained with them left in.
 
 Two cautions. The second adapter also had 58 more receipts to learn from, so some of its gain is more data,
 not memory. And the tuned model does better on the receipts that had a copy even with the copies removed,
-while Haiku does not. Receipts from the same shops, too different to count as copies, are still in training.
-The other 155 receipts are the fairer test of a new layout.
+while Haiku does not. Receipts from the same shops, too different to count as copies, are still in training,
+so the other 155 are not a test of new shops either. The next section splits them further.
+
+## Receipts unlike the training ones
+
+Added after the review. The gates count all 200 receipts, but the tuned model trained on other receipts from
+many of the same shops. Here the 155 held-out receipts with no near-copy in training are split two ways: by how
+close the closest training receipt is, as the share of four-letter runs they have in common (a near-copy is 0.7
+or more), and by how many of the receipt's item names some training label also has. The cut at 0.3 was chosen
+after the review, not before the run.
+
+| Line items (F1) | Receipts | Tuned | Haiku | Sonnet | Tuned against Haiku, 95% interval |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| No near-copy in training | 155 | 82.4% | 85.2% | 92.1% | -2.8 points (-8.7 to +2.5) |
+| Closest training receipt under 0.3 | 73 | 77.5% | 87.1% | 93.1% | -9.6 points (-18.0 to -1.6) |
+| Closest training receipt 0.3 to 0.7 | 82 | 89.7% | 82.5% | 90.6% | +7.3 points (+1.7 to +13.3) |
+| Under half the item names on a training label | 93 | 76.3% | 83.7% | 93.5% | -7.5 points (-15.9 to +0.1) |
+| At least half the item names on a training label | 62 | 94.5% | 88.1% | 89.5% | +6.4 points (+0.6 to +13.4) |
 
 ## Text from a real OCR program
 
@@ -68,11 +85,14 @@ shows how much clean text flatters every system here, not how good OCR can be.
 
 Code adds up the lines and the totals. What does not fit goes to a person.
 
-|  | Accepted | Wrong total among them | Anything wrong among them | Sent to a person | Of those, really wrong |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Claude Sonnet 5.5, prompted | 187 | 3 | 26 | 13 | 7 |
-| Claude Haiku 5.5, prompted | 182 | 1 | 37 | 18 | 11 |
-| Qwen3.5 0.8B, tuned, schema enforced | 172 | 2 | 23 | 28 | 22 |
+|  | Accepted | Wrong total among them | Of those, no total in the label | Anything wrong among them | Sent to a person | Of those, really wrong |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Claude Sonnet 5.5, prompted | 187 | 3 | 3 | 26 | 13 | 7 |
+| Claude Haiku 5.5, prompted | 182 | 1 | 1 | 37 | 18 | 11 |
+| Qwen3.5 0.8B, tuned, schema enforced | 172 | 2 | 2 | 23 | 28 | 22 |
+
+The column "Of those, no total in the label" was added after the review. A receipt whose label has no total counts
+as a wrong total for any system that reads one.
 
 ## What it took
 

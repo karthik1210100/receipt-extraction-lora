@@ -11,6 +11,7 @@ from collections import Counter
 from functools import cache
 
 from evals import cost
+from evals.build import COPY, _grams, _overlap
 from evals.show import scored
 from evals.store import RESULTS, ROOT, load_receipts, read_json, read_lines
 from slotfill.metrics import bootstrap, import_problems, rates, score
@@ -59,9 +60,14 @@ def interval(system: str, metric: str) -> tuple[float, float]:
     return bootstrap(list(scores(system).values()), lambda sample: rates(sample)[metric])
 
 
-def difference(system: str, other: str, metric: str) -> tuple[float, float, float]:
+def filled(r: dict) -> float:
+    """Summary accuracy on the cells where the label or the answer has a value. Added after the review."""
+    return sum(f["right"] for f in r["fields"].values()) / sum(f["of"] for f in r["fields"].values())
+
+
+def difference(system: str, other: str, metric: str, keep=lambda name: True) -> tuple[float, float, float]:
     """How far `system` is ahead of `other`, with a 95% interval from the same resampled receipts."""
-    pairs = [(scores(system)[name], scores(other)[name]) for name in scores(system)]
+    pairs = [(scores(system)[name], scores(other)[name]) for name in scores(system) if keep(name)]
 
     def ahead(sample):
         mine, theirs = zip(*sample)
@@ -86,10 +92,45 @@ def latency() -> dict:
     return read_json(RESULTS / "latency.json")
 
 
-def seconds(system: str) -> list[float]:
+def seconds(system: str, without_thinking: bool = False) -> list[float]:
     if system in CLAUDE:
-        return [row["seconds"] for row in answers(system).values()]
+        return [row["seconds"] for row in answers(system).values() if not (without_thinking and row["thinking_tokens"])]
     return latency()["one at a time"]["seconds"]
+
+
+def thinking(system: str) -> dict:
+    """How much a Claude model thought, although the CLI was asked not to (evals/claude.py)."""
+    rows = list(answers(system).values())
+    return {"receipts": sum(row["thinking_tokens"] > 0 for row in rows),
+            "share": sum(row["thinking_tokens"] for row in rows) / sum(row["usage"]["output_tokens"] for row in rows),
+            "turns": {row["turns"] for row in rows}}
+
+
+NEW_SHOP = 0.3  # chosen after the review, not before the run
+
+
+@cache
+def nearest_training() -> dict[str, float]:
+    """Each held-out receipt's similarity to its closest training receipt, measured as evals/build.py does."""
+    grams = {name: _grams(r["text"]) for name, r in receipts().items() if r["split"] in ("train", "heldout")}
+    train = [grams[name] for name, r in receipts().items() if r["split"] == "train"]
+    return {name: max(_overlap(grams[name], other) for other in train) for name, r in receipts().items() if r["split"] == "heldout"}
+
+
+def far_from_training(cut: float = NEW_SHOP) -> list[str]:
+    """Held-out receipts with no near-copy and nothing in training closer than `cut`: the nearest thing to a new shop."""
+    return sorted(name for name, near in nearest_training().items() if not receipts()[name]["had_copy"] and near < cut)
+
+
+@cache
+def training_names() -> frozenset[str]:
+    return frozenset(item["name"].casefold() for r in receipts().values() if r["split"] == "train" for item in r["label"]["items"] if item["name"])
+
+
+def names_seen(name: str) -> float:
+    """The share of a held-out receipt's item names that a training label also has."""
+    names = [item["name"].casefold() for item in receipts()[name]["label"]["items"] if item["name"]]
+    return sum(n in training_names() for n in names) / len(names) if names else 0
 
 
 def batch_seconds() -> float:
@@ -102,15 +143,26 @@ def price(system: str) -> float:
     return cost.claude(list(answers(system).values())) if system in CLAUDE else cost.always_on(VOLUME)
 
 
+@cache
+def accepted(system: str) -> list[str]:
+    """The receipts whose record the import check would take without a person."""
+    return [name for name, row in answers(system).items() if not import_problems(parse(row["output"]))]
+
+
+def wrong_totals(system: str) -> list[str]:
+    return [name for name in accepted(system) if not scores(system)[name]["summary"]["total"]]
+
+
 def accepted_by_import(system: str) -> dict:
-    records = {name: parse(row["output"]) for name, row in answers(system).items()}
-    accepted = [name for name, record in records.items() if not import_problems(record)]
+    taken, wrong = accepted(system), wrong_totals(system)
     return {
-        "accepted": len(accepted),
-        "wrong_total": sum(not scores(system)[name]["summary"]["total"] for name in accepted),
-        "not_exact": sum(not scores(system)[name]["exact"] for name in accepted),
-        "sent_to_person": len(records) - len(accepted),
-        "sent_and_not_exact": sum(not scores(system)[name]["exact"] for name in records if name not in accepted),
+        "accepted": len(taken),
+        "wrong_total": len(wrong),
+        "label_has_no_total": sum(receipts()[name]["label"]["total"] is None for name in wrong),
+        "contradicts_label": sum(receipts()[name]["label"]["total"] is not None for name in wrong),
+        "not_exact": sum(not scores(system)[name]["exact"] for name in taken),
+        "sent_to_person": len(answers(system)) - len(taken),
+        "sent_and_not_exact": sum(not scores(system)[name]["exact"] for name in answers(system) if name not in set(taken)),
     }
 
 
@@ -132,10 +184,11 @@ def gates() -> list[dict]:
          "measured": f"{dollars(price(SHIPPED))} against {dollars(price(cheapest))} per 1,000",
          "pass": price(SHIPPED) < price(cheapest)},
         {"id": "speed", "name": "Speed", "mark": "p95 no longer than the fastest prompted Claude",
-         "measured": f"{p95(seconds(SHIPPED)):.1f} s against {p95(seconds(fastest)):.1f} s",
+         "measured": f"{p95(seconds(SHIPPED)):.1f} s against {p95(seconds(fastest)):.1f} s, not like for like",
          "pass": p95(seconds(SHIPPED)) <= p95(seconds(fastest))},
         {"id": "import", "name": "Safe import", "mark": "At most 2% of accepted records have a wrong total",
-         "measured": f"{safe['wrong_total']} of {safe['accepted']} ({percent(wrong)})", "pass": wrong <= 0.02},
+         "measured": f"{safe['wrong_total']} of {safe['accepted']} ({percent(wrong)}), {safe['label_has_no_total']} where the label has no total",
+         "pass": wrong <= 0.02},
     ]
 
 
@@ -225,11 +278,91 @@ def main_rows() -> list[list[str]]:
     rows = []
     for system, name in SYSTEMS.items():
         r = result(system)
-        rows.append([name, percent(r["valid"]), percent(r["summary"]), percent(r["item_f1"]), percent(r["exact"])])
+        rows.append([name, percent(r["valid"]), percent(r["summary"]), percent(filled(r)), percent(r["item_f1"]), percent(r["exact"])])
     return rows
 
 
 MAIN_HEAD = ["System", "Valid", "Summary fields", "Line items (F1)", "Whole receipt"]
+TABLE_HEAD = [*MAIN_HEAD[:3], "Summary, filled cells", *MAIN_HEAD[3:]]
+
+
+def between(d: tuple[float, float, float]) -> str:
+    return f"{points(d[0])} ({100 * d[1]:+.1f} to {100 * d[2]:+.1f})"
+
+
+def empty_cells(system: str) -> float:
+    """The share of summary cells that are empty in both the label and the answer."""
+    r = result(system)
+    return 1 - sum(f["of"] for f in r["fields"].values()) / (r["documents"] * len(SUMMARY))
+
+
+def filled_note() -> str:
+    tuned, haiku = result(SHIPPED), result("haiku")
+    shares = sorted(empty_cells(s) for s in (*CLAUDE, SHIPPED))
+    return f""""Summary, filled cells" was added after the review. It leaves out the cells that are empty in both the label and
+the answer, {percent(shares[0])} to {percent(shares[-1])} of them for Claude and the tuned model, which "Summary fields" counts as right. On filled
+cells the tuned model is {points(filled(tuned) - filled(haiku))} against Haiku, where "Summary fields" has it {points(tuned["summary"] - haiku["summary"])}."""
+
+
+def new_shops() -> str:
+    """Added after the review: line items on held-out receipts, by how much like them the training set holds."""
+    clean = [name for name in scores(SHIPPED) if not receipts()[name]["had_copy"]]
+    far = set(far_from_training())
+    groups = [("No near-copy in training", clean),
+              (f"Closest training receipt under {NEW_SHOP}", [n for n in clean if n in far]),
+              (f"Closest training receipt {NEW_SHOP} to {COPY}", [n for n in clean if n not in far]),
+              ("Under half the item names on a training label", [n for n in clean if names_seen(n) < 0.5]),
+              ("At least half the item names on a training label", [n for n in clean if names_seen(n) >= 0.5])]
+    rows = [[label, len(names), *(percent(result(s, set(names).__contains__)["item_f1"]) for s in (SHIPPED, "haiku", "sonnet")),
+             between(difference(SHIPPED, "haiku", "item_f1", set(names).__contains__))] for label, names in groups]
+    return f"""Added after the review. The gates count all 200 receipts, but the tuned model trained on other receipts from
+many of the same shops. Here the {len(clean)} held-out receipts with no near-copy in training are split two ways: by how
+close the closest training receipt is, as the share of four-letter runs they have in common (a near-copy is {COPY}
+or more), and by how many of the receipt's item names some training label also has. The cut at {NEW_SHOP} was chosen
+after the review, not before the run.
+
+{table(["Line items (F1)", "Receipts", "Tuned", "Haiku", "Sonnet", "Tuned against Haiku, 95% interval"], rows)}"""
+
+
+def claude_extras() -> str:
+    """Added after the review: the thinking that was meant to be off, and three ways to price Claude."""
+    rows = []
+    for s in CLAUDE:
+        saved, t = list(answers(s).values()), thinking(s)
+        rows.append([SYSTEMS[s], f"{t['receipts']} of {len(saved)}", percent(t["share"]), dollars(price(s)),
+                     dollars(cost.claude(saved, thinking=False)), dollars(cost.billed(saved))])
+    turns = {turn for s in CLAUDE for turn in thinking(s)["turns"]}
+    cheapest = min(CLAUDE, key=price)
+    dearest = max(price(cheapest), cost.billed(list(answers(cheapest).values())))
+    gate = (f"The highest of these for {SYSTEMS[cheapest].removesuffix(', prompted')} is still below the GPU's {dollars(price(SHIPPED))}, so gate 3 fails on any of them."
+            if dearest < price(SHIPPED) else "On one of these the cheapest Claude model costs more than the GPU, so gate 3 depends on how Claude is priced.")
+    return f"""Added after the review. `evals/claude.py` asked the CLI to switch thinking off (`MAX_THINKING_TOKENS=0`). It did
+not. Every request also took {" or ".join(map(str, sorted(turns)))} turns of the CLI.
+
+{table(["", "Thought on", "Thinking, share of output tokens", "Per 1,000, as gate 3 counts it", "Without thinking tokens", "The CLI's own bill"], rows)}
+
+Gate 3 prices the tokens in the CLI's usage counts: the fixed prompt as a cache read, the rest as plain input, the
+output with its thinking. It leaves out the extra price of writing each receipt into the cache, and whatever else
+the CLI's bill holds. Only the bill's total was saved, so that gap cannot be split further. {gate}"""
+
+
+def gate_notes() -> str:
+    """Added after the review: what gates 4 and 5 measured. The verdicts stay as the rule gave them."""
+    plain = seconds("sonnet", without_thinking=True)
+    systems = (*CLAUDE, SHIPPED)
+    common = sorted(set.intersection(*(set(wrong_totals(s)) for s in systems)))
+    read = {parse(answers(s)[common[0]]["output"])["total"] for s in systems} if common else set()
+    example = (f" {common[0]}, for one, has no total in its label, and all three read {read.pop():,} from it."
+               if len(read) == 1 and receipts()[common[0]]["label"]["total"] is None else "")
+    none_contradict = all(accepted_by_import(s)["contradicts_label"] == 0 for s in systems)
+    return f"""Added after the review. The verdict stays as the rule gave it.
+
+- **Gate 4 is not like for like.** The tuned model's times come from {latency()["server"]}, timed apart from the
+  transformers run whose answers are scored ({latency()["same records as the saved answers"]} of 200 records the same). Claude's times include its thinking and
+  the network. On the {len(plain)} receipts where Sonnet did not think, its p95 is {p95(plain):.1f} s against the tuned model's {p95(seconds(SHIPPED)):.1f} s.
+  Haiku thought on all but {len(seconds("haiku", without_thinking=True))}, too few for a p95.
+- **Gate 5 counted label errors.** {"Every" if none_contradict else "Not every"} wrong total among the accepted records, for all three systems, is on a
+  receipt whose label has no total{". No accepted record contradicts a labelled total" if none_contradict else ""}.{example}"""
 
 
 def web_table() -> str:
@@ -240,9 +373,9 @@ def web_table() -> str:
 
     return f"""<section class="results">
     <h2>{verdict()}</h2>
-    <p>200 held-out receipts. "Whole receipt" means every item and every amount matches the label.</p>
+    <p>200 held-out receipts. "Whole receipt" means every item and every amount matches the label. "Filled cells" leaves out the amounts that are empty in both the label and the answer.</p>
     <div class="sheet scroll"><table>
-      <thead>{row(MAIN_HEAD, "th")}</thead>
+      <thead>{row(TABLE_HEAD, "th")}</thead>
       <tbody>{"".join(row(cells, "td") for cells in main_rows())}</tbody>
     </table></div>
   </section>"""
@@ -251,6 +384,7 @@ def web_table() -> str:
 def field_table() -> str:
     systems = (*CLAUDE, SHIPPED)
     rows = [[field.capitalize(), *(f"{result(s)['fields'][field]['right']} of {result(s)['fields'][field]['of']}" for s in systems)] for field in SUMMARY]
+    rows.append(["All five (added after the review)", *(percent(filled(result(s))) for s in systems)])
     return table(["Where the receipt or the answer has a value", *("Sonnet", "Haiku", "Tuned")], rows)
 
 
@@ -291,19 +425,26 @@ def cost_table() -> str:
 
 
 def readme() -> str:
-    between = lambda d: f"{points(d[0])} ({100 * d[1]:+.1f} to {100 * d[2]:+.1f})"
     gaps = [[SYSTEMS[s].removesuffix(", prompted"), *(between(difference(SHIPPED, s, m)) for m in ("summary", "item_f1", "exact"))] for s in CLAUDE]
+    totals = ", ".join(f"{name} {sum(not s['summary']['total'] for s in scores(system).values())}"
+                       for system, name in (("sonnet", "Sonnet"), ("haiku", "Haiku"), (SHIPPED, "the tuned model")))
     return f"""**200 held-out receipts, each system run once.**
 
-{table(MAIN_HEAD, main_rows())}
+{table(TABLE_HEAD, main_rows())}
 
 A line item is right only when its name, quantity, unit price, discount and line price all match the label.
 "Whole receipt" needs every item and every amount. Enforcing the schema cannot save an answer that never ends:
-the untuned model repeated an item until the length limit on {looped("base-enforced")} receipts.
+the untuned model repeated an item until the length limit on {looped("base-enforced")} receipts. Totals read wrong, of 200: {totals}.
+
+{filled_note()}
 
 How far the tuned model, schema enforced, is ahead of each Claude model, with a 95% interval:
 
 {table(["Against", *MAIN_HEAD[2:]], gaps)}
+
+**Receipts unlike the training ones.**
+
+{new_shops()}
 
 **The ship gates, set before the run.**
 
@@ -311,11 +452,17 @@ How far the tuned model, schema enforced, is ahead of each Claude model, with a 
 
 **{verdict()}.** The rule was fixed in advance: the adapter ships only if the first four gates all pass.
 
+{gate_notes()}
+
 **Cost and time for one receipt.**
 
 {cost_table()}
 
 The always-on GPU becomes cheaper than Sonnet above {cost.break_even(price("sonnet")):,.0f} receipts a month, and cheaper than Haiku above {cost.break_even(price("haiku")):,.0f}.
+
+**What Claude's numbers include.**
+
+{claude_extras()}
 
 [All results](docs/RESULTS.md): how many labels it takes, what copied receipts would have done, text from a
 real OCR program, and how good the import check is."""
@@ -372,8 +519,12 @@ taken out of training. A second adapter was trained with them left in.
 
 Two cautions. The second adapter also had {sum(r["split"] == "copy" for r in receipts().values())} more receipts to learn from, so some of its gain is more data,
 not memory. And the tuned model does better on the receipts that had a copy even with the copies removed,
-while Haiku does not. Receipts from the same shops, too different to count as copies, are still in training.
-The other {len(scores(SHIPPED)) - sum(had_copy for had_copy in (receipts()[n]["had_copy"] for n in scores(SHIPPED)))} receipts are the fairer test of a new layout.
+while Haiku does not. Receipts from the same shops, too different to count as copies, are still in training,
+so the other {len(scores(SHIPPED)) - sum(receipts()[n]["had_copy"] for n in scores(SHIPPED))} are not a test of new shops either. The next section splits them further.
+
+## Receipts unlike the training ones
+
+{new_shops()}
 
 ## Text from a real OCR program
 
@@ -390,7 +541,10 @@ shows how much clean text flatters every system here, not how good OCR can be.
 
 Code adds up the lines and the totals. What does not fit goes to a person.
 
-{table(["", "Accepted", "Wrong total among them", "Anything wrong among them", "Sent to a person", "Of those, really wrong"], [[SYSTEMS[s] if s != SHIPPED else TUNED, *(safe[s][k] for k in ("accepted", "wrong_total", "not_exact", "sent_to_person", "sent_and_not_exact"))] for s in safe])}
+{table(["", "Accepted", "Wrong total among them", "Of those, no total in the label", "Anything wrong among them", "Sent to a person", "Of those, really wrong"], [[SYSTEMS[s] if s != SHIPPED else TUNED, *(safe[s][k] for k in ("accepted", "wrong_total", "label_has_no_total", "not_exact", "sent_to_person", "sent_and_not_exact"))] for s in safe])}
+
+The column "Of those, no total in the label" was added after the review. A receipt whose label has no total counts
+as a wrong total for any system that reads one.
 
 ## What it took
 
