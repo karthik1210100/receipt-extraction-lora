@@ -1,7 +1,7 @@
 # Receipt Extraction LoRA: design
 
 - **Author:** Karthikeyan (karthik1210100)
-- **Status:** Built, not yet reviewed
+- **Status:** Built and reviewed once. What the review changed is at the end.
 - **Date:** 2026-12-14
 
 ## The problem
@@ -93,8 +93,8 @@ Fitting it on a 6 GB card took three fixes, each found by running out of memory:
   halves both. It is optional, and it needs a C compiler and Python's headers.
 
 The settings were picked before any development score: rank 16, alpha 32, learning rate 2e-4, batches of 8,
-200 steps. The step count came from the training loss of a first run, which flattened after about 100 steps.
-One alternative was tried on the development receipts, a learning rate of 5e-4. It was better on summary
+200 steps. No loss curve was saved, only the last loss in `adapter/training.json`, so nothing here shows
+whether fewer steps would do. One alternative was tried on the development receipts, a learning rate of 5e-4. It was better on summary
 fields and worse on line items, both by less than 80 receipts can tell apart, so the first settings stayed.
 Every adapter, from 100 receipts to all 662, gets the same 200 steps.
 
@@ -106,6 +106,11 @@ format ends with `<|im_end|>`. Every answer ran on to the length limit. The serv
 Claude Haiku 5.5 and Claude Sonnet 5.5 get all the rules, the schema, and four worked examples from the
 training receipts. The schema is also enforced by the Claude CLI. The same prompt goes to the small model
 without its adapter.
+
+**Thinking was meant to be off, and was not.** `evals/claude.py` sets `MAX_THINKING_TOKENS=0` for the CLI. The
+saved counters show both models thought anyway, Haiku on nearly every receipt, and every request took two CLI
+turns. So Claude's cost and time include thinking, and its accuracy may owe something to it. The README gives
+the counts, and Claude's cost with and without the thinking tokens. A run with thinking truly off was not made.
 
 The prompt was tuned on the 80 development receipts, like the adapter's settings. Reading Haiku's mistakes on
 the first draft led to one rewrite, which gained about 12 points on line items. Most of what was left were
@@ -135,12 +140,14 @@ so `evals/latency.py` counts how many of vLLM's records match them.
 ## Evaluation
 
 - **Summary fields:** the five amounts, over all receipts. An empty field counts as right only if the answer
-  is null too. An answer outside the schema gets nothing right.
+  is null too. An answer outside the schema gets nothing right. More than half the cells are empty in both, so
+  since the review the README also gives the accuracy on filled cells only.
 - **Line items (F1):** an item is right only if all five values match. Names ignore case, spacing and word order.
 - **Whole receipt:** everything right.
 - **Intervals:** 2,000 bootstrap samples of whole receipts. Comparisons resample the same receipts for both
   systems.
-- **Import check:** how often the sums catch a wrong record, and how often a wrong total slips through.
+- **Import check:** how often the sums catch a wrong record, and how often a wrong total slips through. When
+  the label has no total, any total read counts as wrong. Since the review those are counted apart.
 
 **The photos, as a second check.** CORD's text was corrected by people, so every score above is for clean text.
 `evals/photos.py` reads the same 200 held-out photos with a real OCR program (RapidOCR), and the tuned model
@@ -153,7 +160,9 @@ receipts, before the held-out run.
 
 - **Claude:** the tokens each held-out request used, at the published price per million. The rules and examples
   are the same in every request, so a running service reads them from the prompt cache at a tenth of the price.
-  The one-time cache write is left out. The CLI's own context is in the counts, so they run a little high.
+  That fixed part is the cache read most requests made. The one-time cache write is left out, and so is the
+  extra price of writing each receipt into the cache. The output count includes thinking. The CLI's own bill,
+  also saved, is higher than this formula for both models, and the saved counters do not show why.
 - **The GPU, always on:** an RTX A5000 on RunPod at $0.27 an hour, 730 hours a month, paid whether it works or
   not. Invoices arrive all day, so this is the case that gate 3 uses. Per 1,000 documents it is the monthly bill
   divided by the volume, so the GPU wins only above a break-even volume.
@@ -194,12 +203,29 @@ receipts, before the held-out run.
 - **Clean text only.** The adapter never saw OCR mistakes. On text from a real OCR program it loses as much as
   Haiku does, and both lose most of their line items. Training on OCR text is the obvious next step.
 - **Same shops in training.** Near-copies were removed, but other receipts from the same shops were not. The
-  tuned model does better on those shops than on new ones, and the gates count both.
-- **Speed is from two different places.** The small model ran on a laptop GPU next to the caller. Claude's time
-  includes the network and the command-line tool's own work for each request.
+  tuned model does much better on those shops than on new ones, and the gates count both. The README shows the
+  split, with a cut chosen after the review.
+- **Speed is not like for like.** The small model's times are from vLLM on a laptop GPU next to the caller,
+  measured apart from the transformers run whose answers are scored. Claude's times include the network, the
+  CLI's two turns and the thinking that was meant to be off.
 - **The cost leaves out people.** Labelling 662 receipts, retraining, and being on call for a GPU are not in the
   table. They all count against the tuned model.
 
 ## What reviews changed
 
-Nothing yet. This section is for the review round.
+One outside review, on 2026-12-14. It reproduced every headline number. Most of what it found were claims that
+went further than the data. No gate verdict changed, and no new model run was made. Every new figure is
+generated by `evals/report.py` and labelled "added after the review" where it appears.
+
+| # | Finding | What changed | Published numbers that moved |
+|---|---|---|---|
+| 1 | "Tied with Haiku" rested on shops the model trained on. On held-out receipts far from every training receipt, the tuned model is well behind Haiku | New slice in the README and RESULTS: the 155 receipts with no near-copy, split by the closest training receipt (cut at 0.3, chosen after the review) and by item names seen in training. "Tied" and "the fairer test of a new layout" are gone | None. New: tuned against Haiku -9.6 points (-18.0 to -1.6) on 73 receipts |
+| 2 | `MAX_THINKING_TOKENS=0` did not stop thinking, and every request took two CLI turns. Gate 4 compared vLLM times with Claude times that include thinking and the network | README and this page say so. New table: how often each model thought, cost without thinking tokens, and the CLI's own bill. Gate 4 is marked not like for like, with Sonnet's p95 where it did not think. "Answered quicker than either Claude model" is reworded | None. New: Sonnet p95 3.3 s on the 136 receipts without thinking; CLI bill $0.52 (Haiku) and $6.64 (Sonnet) per 1,000 |
+| 3 | "Read the totals as well as either Claude model" was not true | Reworded. The README counts wrong totals for each system | None. New: wrong totals 4, 4 and 9 |
+| 4 | "That is the case where tuning pays" broke the rule: a nightly batch passes gate 3, but gate 2 still fails | Reworded: even for a nightly batch, the rule says ship the prompt | None |
+| 5 | Gate 5 counted label errors. Every accepted wrong total is on a receipt whose label has no total | Counted apart in the gate row, the import table and a note. No accepted record contradicts a labelled total | None. Gate 5 stays 2 of 172, pass |
+| 6 | Cost bug: the fixed prompt was the largest cache read, not the one most requests made | `evals/cost.py` takes the most common cache read. Test first, then the fix | Haiku per 1,000 $0.41 → $0.45, a month at 40,000 $16.32 → $17.88, Haiku break-even 483,147 → 440,841, demo "about 483,000" → "about 441,000". Sonnet unchanged. Gate 3 still fails |
+| 7 | The licences contradicted each other | README has a licence section: code MIT, data CC BY 4.0 from CORD v2 with the changes listed, adapter Apache 2.0. LICENSE and the model card say the same | None |
+| 8 | The demo's corrections differed only by style, and it hid Claude's examples, schema and thinking | Hidden "read:" and "label:" words for screen readers. Header and chart now name the examples, the schema and the thinking | None |
+| 9 | More than half the summary cells are empty in both label and answer, and count as right | New column "Summary, filled cells" in the README and the demo, and a row in RESULTS | None. New: tuned 96.7%, Haiku 97.8%, Sonnet 97.2% |
+| 10 | "Flattened after about 100 steps" had no saved log behind it | Removed. This page now says no loss curve was saved | None |
