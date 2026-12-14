@@ -133,6 +133,18 @@ and Haiku run again on that text. No gate depends on it. It shows how much each 
 Word order in names is ignored because CORD scrambles it in some labels. That was decided on development
 receipts, before the held-out run.
 
+## Cost (`evals/cost.py`)
+
+- **Claude:** the tokens each held-out request used, at the published price per million. The rules and examples
+  are the same in every request, so a running service reads them from the prompt cache at a tenth of the price.
+  The one-time cache write is left out. The CLI's own context is in the counts, so they run a little high.
+- **The GPU, always on:** an RTX A5000 on RunPod at $0.27 an hour, 730 hours a month, paid whether it works or
+  not. Invoices arrive all day, so this is the case that gate 3 uses. Per 1,000 documents it is the monthly bill
+  divided by the volume, so the GPU wins only above a break-even volume.
+- **The GPU, rented for a nightly batch:** the same price, paid only for the seconds the batch takes, using the
+  throughput measured in batches of 8 on the laptop GPU. The rented card is faster than the laptop one, so this
+  figure is if anything too high. It leaves out start-up time and the risk of finding no free card.
+
 ## What changed from the plan, and why
 
 - **Copies are removed, not only reported.** See "Data" above.
