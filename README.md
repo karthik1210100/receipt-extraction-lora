@@ -176,19 +176,38 @@ adapter trained with them left in shows the difference.
 
 ## Run it
 
-Scoring the saved answers needs Python 3.12 or later and nothing else. No GPU, no model, no network.
+### Check the recorded experiment on a CPU
+
+From the repository root, use Python 3.12 or later. This command scores saved predictions
+without downloading weights, starting a server or running inference.
 
 ```bash
-pip install pytest
-python -m pytest                  # tests
-python -m evals.report            # recomputes every number above and compares it with this page
-python -m web.build               # builds the demo into dist/
+python -m evals.report
 ```
+
+A matching report verifies the scoring of the recorded outputs. To check generalization,
+compare the results on unseen shops with the overall line-item score. Schema validity alone
+does not tell you whether the extracted totals are correct.
+
+### Run the test suite and build the demo
+
+The tests need pytest. Install it in a separate environment so it does not change your
+system Python. The install may require network access.
+
+```bash
+python -m venv .venv
+. .venv/bin/activate            # bash or zsh
+python -m pip install pytest
+python -m pytest
+python -m web.build             # builds the demo into dist/
+```
+
+### Serve the tuned model
 
 With an NVIDIA GPU of 6 GB:
 
 ```bash
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 python -m slotfill.serve          # loads the model and the adapter from this repository
 curl --data-binary $'1 ES TEH  5,000\nTOTAL  5,000' http://127.0.0.1:8321/extract
 ```
